@@ -33,6 +33,65 @@ file:
 flowmpeg shrink IMG_9357.MOV -o IMG_9357.mp4 --dry-run
 ```
 
+## Phone footage: colour, rotation, and timing
+
+I check a phone recording before choosing its delivery settings:
+
+```console
+flowmpeg probe phone.mov --raw
+```
+
+For HDR, inspect `pix_fmt`, `color_primaries`, and `color_transfer` in the video
+stream. PQ uses `smpte2084`; HLG uses `arib-std-b67`. The shrink shortcut requests
+8-bit `yuv420p` and does not promise HDR preservation or HDR-to-SDR tone mapping.
+Keep the original until the result has been checked on the intended display.
+
+To keep the encoded picture data while changing the container:
+
+```console
+flowmpeg remux hdr.mov -o hdr-copy.mp4
+```
+
+Stream copy does not lower the picture bitrate. For a smaller PQ export, an
+explicit 10-bit plan is available when the source probe confirms BT.2020/PQ:
+
+```python
+from flowmpeg import input, output
+
+source = input("pq-phone.mov")
+plan = output(
+    source.video().filter("scale", w=-2, h=720),
+    source.audio(optional=True),
+    to="pq-small.mp4",
+    args=(
+        "-c:v", "libx265", "-crf", "28", "-pix_fmt", "yuv420p10le",
+        "-color_primaries", "bt2020", "-color_trc", "smpte2084",
+        "-colorspace", "bt2020nc", "-tag:v", "hvc1", "-c:a", "aac",
+    ),
+)
+print(plan.command())
+plan.run()
+```
+
+That example assumes PQ input. HLG needs its matching transfer setting.
+Re-encoding static mastering metadata or dynamic HDR metadata needs a separate
+policy; this example does not claim Dolby Vision or HDR10+ preservation.
+
+The phone-media regression tests generate short fixtures without storing
+camera files in the repository:
+
+| Case | What is verified |
+|---|---|
+| PQ and HLG | Ten-bit format and colour signalling survive stream copy and explicit ten-bit encoding |
+| PQ static metadata | Mastering display and content light metadata survive stream copy |
+| Stream copy | Decoded frame hashes match the source |
+| 90, 180, 270 degree rotation | Corner colours move to the expected positions, rotation is applied once, and size caps use the displayed orientation |
+| Variable frame rate | Keeping FPS retains presentation timestamps; requesting 30 FPS produces regular intervals |
+
+These are synthetic signal and timing tests. They do not replace visual checks
+of real camera footage. The VFR tests inspect frame timestamps directly, rather
+than inferring timing from a container's duration or average frame-rate field.
+
 ## Your exact tiny MOV command
 
 Your FFmpeg command:
