@@ -323,6 +323,13 @@ helper after moving or replacing Python. Quote file paths containing spaces
 or shell punctuation just as with other terminal commands. Library and UI
 processes continue to use argument lists without a shell.
 
+An activated virtual environment, or `uv run`, can put its own Scripts folder
+ahead of the user command and select that environment's generated `.exe`.
+Use `python -m flowmpeg` inside such an environment when its launcher is
+blocked. The managed user command uses the interpreter recorded in
+`FLOWMPEG_PYTHON`; it does not switch interpreters when a virtual environment
+is activated.
+
 Remove the managed command with:
 
 ```console
