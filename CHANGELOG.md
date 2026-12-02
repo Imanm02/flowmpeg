@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added a managed Windows CMD command that uses the installed Python module
+- Updated pytest, mypy, Ruff, and the uv setup action
+
 ## 0.2.0a1 (2026-11-13)
 
 First tagged alpha snapshot. Public APIs may change before a stable release.

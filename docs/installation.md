@@ -299,6 +299,39 @@ administrator to approve the installation. Reinstalling does not change that
 policy. The module form also works when the Scripts directory is missing from
 `PATH`.
 
+### Install user terminal commands
+
+The development checkout includes a script-based command for machines where
+the generated `.exe` is repeatedly blocked. Install the current source version
+first if your installed release does not include this helper:
+
+```console
+python -m pip install "git+https://github.com/Imanm02/flowmpeg.git"
+python -m flowmpeg.windows_command install
+```
+
+Close and reopen the terminal app afterward, then run `flowmpeg --version`.
+The helper writes `flowmpeg.cmd` and `flowmpeg.ps1` under
+`%LOCALAPPDATA%\Flowmpeg\bin`, puts that folder first in the user's `PATH`,
+and records the current Python executable in the
+user environment variable `FLOWMPEG_PYTHON`. It does not change machine-wide
+`PATH`, application-control settings, or certificate trust.
+
+The command calls `python -m flowmpeg` through that recorded executable. Package
+updates in the same Python installation do not replace this command. Rerun the
+helper after moving or replacing Python. Quote file paths containing spaces
+or shell punctuation just as with other terminal commands. Library and UI
+processes continue to use argument lists without a shell.
+
+Remove the managed command with:
+
+```console
+python -m flowmpeg.windows_command uninstall
+```
+
+Removal keeps unrelated files and later `PATH` additions, and restores any
+previous `FLOWMPEG_PYTHON` value unless it has since been changed manually.
+
 ## Understand executable statuses
 
 | Status | Meaning | First check |
