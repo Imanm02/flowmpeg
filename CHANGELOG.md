@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Treat nonfinite probe numbers as unknown instead of crashing or emitting NaN
 - Reject colliding saved batch outputs before any job starts
 - Added a managed Windows CMD command that uses the installed Python module
 - Updated pytest, mypy, Ruff, and the uv setup action

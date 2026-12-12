@@ -320,7 +320,7 @@ def _integer(value: object) -> int | None:
         return None
     try:
         return int(cast(str | int | float, value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -328,9 +328,10 @@ def _float(value: object) -> float | None:
     if value is None or value == "N/A" or isinstance(value, bool):
         return None
     try:
-        return float(cast(str | int | float, value))
-    except (TypeError, ValueError):
+        number = float(cast(str | int | float, value))
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _rational(value: object, *, separator: str = "/") -> Rational | None:

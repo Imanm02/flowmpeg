@@ -73,6 +73,31 @@ def test_invalid_stream_collection_is_rejected() -> None:
         parse_probe_data({"streams": {"index": 0}})
 
 
+@pytest.mark.parametrize(
+    "value", [inf, -inf, nan, "Infinity", "-Infinity", "NaN", True]
+)
+def test_nonfinite_probe_fields_stay_unknown(value: object) -> None:
+    info = parse_probe_data(
+        {
+            "format": {"duration": value, "size": value, "bit_rate": value},
+            "streams": [
+                {"index": 0, "codec_type": "video", "duration": value, "width": value}
+            ],
+        }
+    )
+    assert info.format is not None
+    assert info.format.duration is None
+    assert info.format.size is None
+    assert info.format.bit_rate is None
+    assert info.video_streams[0].duration is None
+    assert info.video_streams[0].width is None
+
+
+def test_oversized_probe_duration_stays_unknown() -> None:
+    info = parse_probe_data({"format": {"duration": 10**1000}})
+    assert info.duration is None
+
+
 def test_probe_failure_keeps_bounded_stderr(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
