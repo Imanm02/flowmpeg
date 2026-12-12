@@ -190,7 +190,7 @@ only a discussion or test placeholder.
 - The path picker is an in-page local browser, not an operating-system file
   dialog.
 
-## Next work
+## Completed workflows
 
 - [x] Exclude nested batch output folders from automatic source discovery.
 - [x] Expose phone-video colour signalling and rotation in typed probe reports.
@@ -208,6 +208,32 @@ only a discussion or test placeholder.
 - [x] Measure reference quality with PSNR and SSIM.
 - [x] Add optional VMAF measurement when the filter is available.
 - [x] Model adaptive streaming ladders with several renditions.
+
+## Next work
+
+The fixes above are implemented and tested. These larger items still need
+implementation; the current limits remain part of the public contract.
+
+- [ ] Add explicit HDR compression policies. Typed probe reports now expose
+  colour signalling, but `shrink` still requests eight-bit output. Define
+  separate choices for keeping HDR and converting to SDR, check the required
+  filters and encoders, and test PQ and HLG with real encodes. State which
+  static metadata is retained and reject unsupported dynamic metadata choices.
+  Missing colour tags must not silently select an assumed conversion.
+- [ ] Add target-file-size encoding. Budget audio, video, and container
+  overhead from a known duration. Keep pass logs in an owned temporary
+  workspace, test cancellation cleanup, and report both requested and measured
+  sizes. Report failure when a limit cannot be met instead of treating a CRF
+  value as a size guarantee.
+- [ ] Save local UI job history across restarts. Bound stored records, redact
+  paths and logs with the existing rules, and make history removable. On
+  startup, mark unfinished work as interrupted; do not rerun an encode or an
+  installation automatically. Keep this local without a hosted service.
+- [ ] Prepare the next alpha release from a tested `main` snapshot.
+  Review API compatibility and known limits, build a wheel and source archive,
+  and test fresh installations on Windows, macOS, and Linux. Include the
+  Python-backed Windows command in the installed-package checks. Publish new
+  immutable assets with checksums rather than replacing an earlier release.
 
 ## Release gates
 

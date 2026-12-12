@@ -23,7 +23,7 @@ source change.
 | Documentation pages | 22 | `docs/*.md` |
 | Documented command lines | 621 | Markdown code lines |
 | Completed roadmap items | 141 | `ROADMAP.md` |
-| Open roadmap items | 0 | `ROADMAP.md` |
+| Open roadmap items | 4 | `ROADMAP.md` |
 
 ## Category matrix
 
