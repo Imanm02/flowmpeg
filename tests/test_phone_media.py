@@ -10,7 +10,7 @@ from typing import cast
 
 import pytest
 
-from flowmpeg import input, output, probe_raw, shortcuts
+from flowmpeg import input, output, probe, probe_raw, shortcuts
 
 _X265 = "pools=1:frame-threads=1:log-level=error"
 _MASTERING = "master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400"
@@ -158,6 +158,11 @@ def test_hdr_remux_preserves_signalling_and_decoded_pixels(
     hashes = _hashes(source, tools)
     assert len(hashes) == 6
     assert _hashes(target, tools) == hashes
+    video = probe(target, ffprobe=tools[1], timeout=10).video_streams[0]
+    assert video.color_transfer == transfer
+    assert video.color_primaries == "bt2020"
+    assert video.color_space == "bt2020nc"
+    assert video.color_range == "tv"
     if transfer == "smpte2084":
 
         def mastering(path: Path) -> list[dict[str, object]]:
@@ -271,6 +276,8 @@ def test_shrink_bakes_rotation_once_and_caps_display_dimensions(
     assert any(
         int(cast(int, item.get("rotation", 0))) % 360 == angle for item in source_data
     )
+    rotation = probe(source, ffprobe=tools[1], timeout=10).video_streams[0].rotation
+    assert rotation is not None and rotation % 360 == angle
     shortcuts.shrink_video(source, target, codec="h264", max_height=48, fps=None).run(
         ffmpeg=tools[0], timeout=20
     )

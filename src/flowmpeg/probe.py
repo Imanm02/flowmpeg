@@ -64,6 +64,11 @@ class VideoStreamInfo(StreamInfo):
     pixel_format: str | None = None
     average_frame_rate: Rational | None = None
     sample_aspect_ratio: Rational | None = None
+    color_range: str | None = None
+    color_space: str | None = None
+    color_transfer: str | None = None
+    color_primaries: str | None = None
+    rotation: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,6 +263,11 @@ def _parse_stream(data: Mapping[str, object]) -> StreamInfo:
                 data.get("sample_aspect_ratio"),
                 separator=":",
             ),
+            color_range=_string(data.get("color_range")),
+            color_space=_string(data.get("color_space")),
+            color_transfer=_string(data.get("color_transfer")),
+            color_primaries=_string(data.get("color_primaries")),
+            rotation=_rotation(data),
         )
     if codec_type == "audio":
         return AudioStreamInfo(
@@ -300,6 +310,19 @@ def _mapping(value: object) -> Mapping[str, object] | None:
     if not all(isinstance(key, str) for key in value):
         return None
     return cast(Mapping[str, object], value)
+
+
+def _rotation(data: Mapping[str, object]) -> float | None:
+    side_data = data.get("side_data_list")
+    if isinstance(side_data, list | tuple):
+        for entry in side_data:
+            item = _mapping(entry)
+            if item is not None and item.get("side_data_type") == "Display Matrix":
+                rotation = _float(item.get("rotation"))
+                if rotation is not None:
+                    return rotation
+    tags = _mapping(data.get("tags"))
+    return None if tags is None else _float(tags.get("rotate"))
 
 
 def _positive_finite_number(value: object) -> bool:

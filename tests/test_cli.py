@@ -40,6 +40,7 @@ from flowmpeg.probe import (
     FormatInfo,
     MediaInfo,
     VideoStreamInfo,
+    parse_probe_data,
 )
 from flowmpeg.progress import Progress
 from flowmpeg.quality import (
@@ -1154,6 +1155,43 @@ def test_probe_typed_json(
     assert data["format"]["duration"] == 12.5
     assert data["format"]["filename"] == "https://<redacted>@example.com/movie.mp4"
     assert data["streams"][0]["width"] == 1920
+
+
+def test_probe_reports_colour_and_rotation(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    info = parse_probe_data(
+        {
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "hevc",
+                    "width": 1920,
+                    "height": 1080,
+                    "pix_fmt": "yuv420p10le",
+                    "color_primaries": "bt2020",
+                    "color_transfer": "smpte2084",
+                    "color_space": "bt2020nc",
+                    "color_range": "tv",
+                    "side_data_list": [
+                        {"side_data_type": "Display Matrix", "rotation": -90}
+                    ],
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr(cli, "probe", lambda *args, **kwargs: info)
+    assert cli.main(["probe", "phone.mov"]) == 0
+    text = capsys.readouterr().out
+    assert "Pixel format: yuv420p10le" in text
+    assert "Colour: bt2020 primaries, smpte2084 transfer, bt2020nc matrix" in text
+    assert "Colour range: tv" in text
+    assert "Rotation: -90 degrees" in text
+    assert cli.main(["probe", "phone.mov", "--json"]) == 0
+    video = json.loads(capsys.readouterr().out)["streams"][0]
+    assert video["color_transfer"] == "smpte2084"
+    assert video["rotation"] == -90
 
 
 def test_probe_raw_json(

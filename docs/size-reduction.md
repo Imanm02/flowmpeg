@@ -38,13 +38,33 @@ flowmpeg shrink IMG_9357.MOV -o IMG_9357.mp4 --dry-run
 I check a phone recording before choosing its delivery settings:
 
 ```console
-flowmpeg probe phone.mov --raw
+flowmpeg probe phone.mov
+flowmpeg probe phone.mov --json
 ```
 
 For HDR, inspect `pix_fmt`, `color_primaries`, and `color_transfer` in the video
 stream. PQ uses `smpte2084`; HLG uses `arib-std-b67`. The shrink shortcut requests
 8-bit `yuv420p` and does not promise HDR preservation or HDR-to-SDR tone mapping.
 Keep the original until the result has been checked on the intended display.
+
+The typed JSON uses `pixel_format` for FFprobe's `pix_fmt`. The normal report
+shows these details without a JSON reader. For a PQ phone clip whose stored
+frame needs rotation, its video section can look like this:
+
+```text
+  video #0: hevc, 1920x1080
+    Pixel format: yuv420p10le
+    Colour: bt2020 primaries, smpte2084 transfer, bt2020nc matrix
+    Colour range: tv
+    Rotation: -90 degrees
+```
+
+These are reported tags, not a colour-quality measurement. Width and height
+describe the stored frame, not the rotated display. Missing colour fields
+stay `null` in JSON; they do not prove SDR. Rotation comes from display-matrix
+side data, with the legacy `rotate` tag as a fallback. The numeric sign is kept
+as reported by FFprobe, and a missing rotation remains `null`, not a guessed
+zero. Use `--raw` when inspecting side data or metadata outside the typed fields.
 
 To keep the encoded picture data while changing the container:
 

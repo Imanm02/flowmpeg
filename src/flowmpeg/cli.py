@@ -4199,6 +4199,18 @@ def _format_media_info(info: MediaInfo) -> str:
         if isinstance(stream, VideoStreamInfo):
             dimensions = f"{stream.width or '?'}x{stream.height or '?'}"
             lines.append(f"  video #{stream.index}: {codec}, {dimensions}")
+            if stream.pixel_format:
+                lines.append(f"    Pixel format: {stream.pixel_format}")
+            if any((stream.color_primaries, stream.color_transfer, stream.color_space)):
+                lines.append(
+                    f"    Colour: {stream.color_primaries or 'unknown'} primaries, "
+                    f"{stream.color_transfer or 'unknown'} transfer, "
+                    f"{stream.color_space or 'unknown'} matrix"
+                )
+            if stream.color_range:
+                lines.append(f"    Colour range: {stream.color_range}")
+            if stream.rotation is not None:
+                lines.append(f"    Rotation: {stream.rotation:g} degrees")
         elif isinstance(stream, AudioStreamInfo):
             rate = f"{stream.sample_rate} Hz" if stream.sample_rate else "unknown rate"
             channels = (

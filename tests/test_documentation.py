@@ -26,6 +26,7 @@ from flowmpeg.artifacts import (
 from flowmpeg.catalog import COMMAND_CATALOG
 from flowmpeg.cli import build_parser
 from flowmpeg.plan import Plan
+from flowmpeg.probe import parse_probe_data
 from flowmpeg.runner import RunResult
 from flowmpeg.workflows import LoudnessWorkflow
 
@@ -151,24 +152,31 @@ def test_python_documentation_examples_build(
             outputs=tuple(output.destination for output in self.outputs),
         )
 
-    video = SimpleNamespace(
-        codec_name="h264",
-        width=1920,
-        height=1080,
-        average_frame_rate=None,
-    )
-    audio = SimpleNamespace(codec_name="aac", sample_rate=48_000, channels=2)
-    info = SimpleNamespace(
-        duration=60.0,
-        format=SimpleNamespace(
-            format_long_name="QuickTime / MOV",
-            format_name="mov,mp4",
-            size=1_000,
-        ),
-        streams=(video, audio),
-        video_streams=(video,),
-        audio_streams=(audio,),
-        subtitle_streams=(),
+    info = parse_probe_data(
+        {
+            "format": {
+                "format_long_name": "QuickTime / MOV",
+                "format_name": "mov,mp4",
+                "size": 1_000,
+                "duration": "60",
+            },
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "codec_name": "h264",
+                    "width": 1920,
+                    "height": 1080,
+                },
+                {
+                    "index": 1,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "sample_rate": "48000",
+                    "channels": 2,
+                },
+            ],
+        }
     )
 
     monkeypatch.setattr(Plan, "run", skip_run)

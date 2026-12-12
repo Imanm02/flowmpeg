@@ -192,6 +192,7 @@ only a discussion or test placeholder.
 
 ## Next work
 
+- [x] Expose phone-video colour signalling and rotation in typed probe reports.
 - [x] Reject saved batch output aliases before any job starts.
 - [x] Turn FFmpeg silence detection into typed intervals and terminal JSON.
 - [x] Report black video intervals with configurable picture and time levels.

@@ -66,6 +66,81 @@ def test_unknown_stream_fields_remain_optional() -> None:
     assert info.format is None
     assert info.video_streams[0].width is None
     assert info.video_streams[0].time_base is None
+    assert info.video_streams[0].color_transfer is None
+    assert info.video_streams[0].color_primaries is None
+    assert info.video_streams[0].color_space is None
+    assert info.video_streams[0].color_range is None
+    assert info.video_streams[0].rotation is None
+
+
+@pytest.mark.parametrize("transfer", ["smpte2084", "arib-std-b67", "bt709"])
+def test_parse_video_colour_signalling(transfer: str) -> None:
+    (video,) = parse_probe_data(
+        {
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "pix_fmt": "yuv420p10le",
+                    "color_primaries": "bt2020",
+                    "color_transfer": transfer,
+                    "color_space": "bt2020nc",
+                    "color_range": "tv",
+                }
+            ]
+        }
+    ).video_streams
+    assert video.pixel_format == "yuv420p10le"
+    assert video.color_primaries == "bt2020"
+    assert video.color_transfer == transfer
+    assert video.color_space == "bt2020nc"
+    assert video.color_range == "tv"
+
+
+@pytest.mark.parametrize("angle", [-90, 0, 90, 180, 270, 12.5])
+def test_display_matrix_rotation_takes_precedence(angle: float) -> None:
+    (video,) = parse_probe_data(
+        {
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "tags": {"rotate": "45"},
+                    "side_data_list": [
+                        {"side_data_type": "Other data", "rotation": 123},
+                        {"side_data_type": "Display Matrix", "rotation": angle},
+                    ],
+                }
+            ]
+        }
+    ).video_streams
+    assert video.rotation == angle
+
+
+@pytest.mark.parametrize(
+    "side_data",
+    [
+        None,
+        {},
+        [None],
+        ["invalid"],
+        [{"side_data_type": "Display Matrix", "rotation": "NaN"}],
+    ],
+)
+def test_legacy_rotation_tag_is_a_fallback(side_data: object) -> None:
+    (video,) = parse_probe_data(
+        {
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "tags": {"rotate": "-90"},
+                    "side_data_list": side_data,
+                }
+            ]
+        }
+    ).video_streams
+    assert video.rotation == -90
 
 
 def test_invalid_stream_collection_is_rejected() -> None:

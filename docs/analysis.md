@@ -21,6 +21,33 @@ choose settings from measured input instead of guessing.
 Add `--json` when another program will read the result. Human reports favor
 short values; JSON keeps named fields and a schema version.
 
+## Inspect phone colour and orientation
+
+```console
+flowmpeg probe phone.mov
+flowmpeg probe phone.mov --json
+```
+
+The video report includes pixel format, colour primaries, transfer, matrix,
+range, and rotation when FFprobe reports them. Typed JSON and Python use
+`pixel_format`, `color_primaries`, `color_transfer`, `color_space`,
+`color_range`, and `rotation`. PQ transfer is `smpte2084`; HLG is
+`arib-std-b67`. A ten-bit pixel format alone does not identify HDR. Unknown
+fields remain `null` in JSON or `None` in Python.
+
+```python
+from flowmpeg import probe
+
+for video in probe("phone.mov").video_streams:
+    print(video.index, video.pixel_format, video.color_transfer, video.rotation)
+```
+
+Rotation retains FFprobe's reported degrees, preferring display-matrix side
+data over a legacy `rotate` tag. It does not change the reported stored width
+and height. Average frame rate alone does not establish constant or variable
+frame timing. See the [phone compression checks](size-reduction.md#phone-footage-colour-rotation-and-timing)
+before re-encoding HDR footage.
+
 ## Check a delivery contract
 
 An audit can require more than the presence of audio and video. This one line
