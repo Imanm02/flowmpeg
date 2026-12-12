@@ -437,6 +437,19 @@ flowmpeg shrink-batch "clips/*" --max-height 540 --fps 24 --crf 34 --audio-codec
 
 ## Shrink many files
 
+Use a dedicated output folder for repeat runs. A nested output folder is
+excluded from directory and wildcard discovery, so earlier exports are not
+compressed again as new inputs:
+
+```console
+flowmpeg shrink-batch clips -o clips/small --recursive --dry-run --json
+flowmpeg shrink-batch clips -o clips/small --recursive
+```
+
+An existing final output is still protected unless `--overwrite` is explicit.
+See [batch discovery rules](batch-jobs.md#convert-folders) for the exact-file
+and same-folder cases.
+
 Use `shrink-batch` when a folder or quoted pattern needs the same settings on
 every supported local video:
 

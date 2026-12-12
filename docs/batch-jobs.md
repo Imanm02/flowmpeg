@@ -118,6 +118,21 @@ flowmpeg shrink-batch "recordings/*.MOV" -o small-recordings
 flowmpeg shrink-batch recordings -o small-recordings --recursive
 ```
 
+A dedicated output subfolder can live inside the source folder:
+
+```console
+flowmpeg shrink-batch recordings -o recordings/small --recursive --dry-run --json
+flowmpeg shrink-batch recordings -o recordings/small --recursive
+```
+
+Directory and wildcard discovery skip an output directory nested beneath the
+discovery root, including files under its subdirectories. A later run will
+not create `-small-small` copies from that output tree. Existing destinations
+still need `--overwrite` to be replaced. This rule also applies to `batch`.
+An exact input filename remains explicit, so it can refer to a prior export.
+When source and output directories are the same, discovery does not skip the
+whole source directory; use separate folders to keep reruns predictable.
+
 The default shrink batch output name adds `-small`, so `recording.mov` becomes
 `small-recordings/recording-small.mp4`. The same command accepts `--codec`,
 `--crf`, `--max-height`, `--fps`, `--audio-codec`, and `--audio-bitrate`:

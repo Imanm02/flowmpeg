@@ -615,6 +615,130 @@ def test_batch_dry_run_expands_quoted_pattern(
     assert "two-web.mp4" in output
 
 
+@pytest.mark.parametrize("command", ["batch", "shrink-batch"])
+@pytest.mark.parametrize("discovery", ["directory", "pattern"])
+def test_recursive_batch_does_not_discover_its_nested_exports(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    discovery: str,
+) -> None:
+    source_dir = tmp_path / "recordings"
+    original = source_dir / "day-one" / "original.mov"
+    original.parent.mkdir(parents=True)
+    original.touch()
+    output_dir = source_dir / "small"
+    output_dir.mkdir()
+    exported = output_dir / "original-small.mp4"
+    exported.write_bytes(b"previous export")
+    (output_dir / "nested").mkdir()
+    (output_dir / "nested" / "older.mp4").touch()
+    source = source_dir if discovery == "directory" else source_dir / "**" / "*"
+    assert (
+        cli.main(
+            [
+                command,
+                str(source),
+                "-o",
+                str(output_dir),
+                "--recursive",
+                "--dry-run",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    jobs = json.loads(capsys.readouterr().out)["jobs"]
+    assert [job["name"] for job in jobs] == ["original.mov"]
+    assert exported.read_bytes() == b"previous export"
+
+
+@pytest.mark.parametrize("command", ["batch", "shrink-batch"])
+def test_batch_accepts_an_explicit_prior_export(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    source = tmp_path / "old.mp4"
+    source.touch()
+    assert (
+        cli.main(
+            [
+                command,
+                str(source),
+                "-o",
+                str(tmp_path),
+                "--name-suffix=-new",
+                "--dry-run",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    jobs = json.loads(capsys.readouterr().out)["jobs"]
+    assert [job["name"] for job in jobs] == ["old.mp4"]
+    assert jobs[0]["outputs"] == [str(tmp_path / "old-new.mp4")]
+
+
+@pytest.mark.parametrize("command", ["batch", "shrink-batch"])
+def test_batch_output_ancestor_does_not_hide_source_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    source_dir = tmp_path / "recordings"
+    source_dir.mkdir()
+    (source_dir / "clip.mov").touch()
+    assert (
+        cli.main([command, str(source_dir), "-o", str(tmp_path), "--dry-run", "--json"])
+        == 0
+    )
+    jobs = json.loads(capsys.readouterr().out)["jobs"]
+    assert [job["name"] for job in jobs] == ["clip.mov"]
+
+
+@pytest.mark.integration
+def test_shrink_batch_rerun_does_not_recompress_its_exports(tmp_path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required")
+    source_dir = tmp_path / "recordings"
+    source_dir.mkdir()
+    source = source_dir / "original.mov"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x48:duration=0.2",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    original = source.read_bytes()
+    output_dir = source_dir / "small"
+    args = [
+        "shrink-batch",
+        str(source_dir),
+        "-o",
+        str(output_dir),
+        "--recursive",
+        "--codec",
+        "h264",
+        "--no-audio",
+        "--no-progress",
+        "--timeout",
+        "15",
+    ]
+    assert cli.main(args) == 0
+    assert cli.main([*args, "--overwrite"]) == 0
+    assert [path.name for path in output_dir.iterdir()] == ["original-small.mp4"]
+    assert source.read_bytes() == original
+
+
 def test_batch_recursive_directory_discovery(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

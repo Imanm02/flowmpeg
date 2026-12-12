@@ -3165,14 +3165,15 @@ def _run_media(args: argparse.Namespace) -> int:
 
 
 def _run_batch_transcode(args: argparse.Namespace) -> int:
-    sources = _discover_batch_sources(
-        cast(Sequence[str], args.sources),
-        recursive=cast(bool, args.recursive),
-    )
     output_value = cast(str, args.output_dir)
     if not output_value:
         raise GraphError("Batch output directories cannot be empty")
     output_dir = Path(output_value)
+    sources = _discover_batch_sources(
+        cast(Sequence[str], args.sources),
+        recursive=cast(bool, args.recursive),
+        output_dir=output_dir,
+    )
     name_suffix = _batch_name_suffix(cast(str, args.name_suffix))
     overwrite = cast(bool, args.overwrite)
     jobs = _batch_transcode_jobs(
@@ -3187,14 +3188,15 @@ def _run_batch_transcode(args: argparse.Namespace) -> int:
 
 
 def _run_batch_shrink(args: argparse.Namespace) -> int:
-    sources = _discover_batch_sources(
-        cast(Sequence[str], args.sources),
-        recursive=cast(bool, args.recursive),
-    )
     output_value = cast(str, args.output_dir)
     if not output_value:
         raise GraphError("Batch output directories cannot be empty")
     output_dir = Path(output_value)
+    sources = _discover_batch_sources(
+        cast(Sequence[str], args.sources),
+        recursive=cast(bool, args.recursive),
+        output_dir=output_dir,
+    )
     name_suffix = _batch_name_suffix(cast(str, args.name_suffix))
     overwrite = cast(bool, args.overwrite)
     jobs = _batch_shrink_jobs(
@@ -3267,19 +3269,31 @@ def _discover_batch_sources(
     values: Sequence[str],
     *,
     recursive: bool,
+    output_dir: Path,
 ) -> tuple[Path, ...]:
     discovered: list[Path] = []
     seen: set[str] = set()
+    output_root = output_dir.resolve()
     for value in values:
         path = Path(value)
         matches: tuple[Path, ...]
         if path.is_file():
             matches = (path,)
         elif path.is_dir():
-            matches = _batch_directory_files(path, recursive=recursive)
+            excluded = _batch_output_exclusion(path, output_root)
+            matches = _batch_directory_files(
+                path, recursive=recursive, excluded=excluded
+            )
             if not matches:
-                raise GraphError(f"No supported videos found in: {redact_text(value)}")
+                scope = " outside the output directory" if excluded is not None else ""
+                raise GraphError(
+                    f"No supported videos found{scope} in: {redact_text(value)}"
+                )
         elif glob.has_magic(value):
+            root = path.parent
+            while glob.has_magic(os.fspath(root)):
+                root = root.parent
+            excluded = _batch_output_exclusion(root, output_root)
             matches = tuple(
                 candidate
                 for candidate in sorted(
@@ -3288,6 +3302,9 @@ def _discover_batch_sources(
                 )
                 if candidate.is_file()
                 and candidate.suffix.casefold() in _VIDEO_INPUT_SUFFIXES
+                and (
+                    excluded is None or not candidate.resolve().is_relative_to(excluded)
+                )
             )
             if not matches:
                 raise GraphError(
@@ -3306,7 +3323,14 @@ def _discover_batch_sources(
     return tuple(discovered)
 
 
-def _batch_directory_files(directory: Path, *, recursive: bool) -> tuple[Path, ...]:
+def _batch_output_exclusion(directory: Path, output_root: Path) -> Path | None:
+    root = directory.resolve()
+    return None if root.is_relative_to(output_root) else output_root
+
+
+def _batch_directory_files(
+    directory: Path, *, recursive: bool, excluded: Path | None
+) -> tuple[Path, ...]:
     candidates = directory.rglob("*") if recursive else directory.iterdir()
     return tuple(
         sorted(
@@ -3315,6 +3339,9 @@ def _batch_directory_files(directory: Path, *, recursive: bool) -> tuple[Path, .
                 for candidate in candidates
                 if candidate.is_file()
                 and candidate.suffix.casefold() in _VIDEO_INPUT_SUFFIXES
+                and (
+                    excluded is None or not candidate.resolve().is_relative_to(excluded)
+                )
             ),
             key=lambda candidate: os.fspath(candidate).casefold(),
         )

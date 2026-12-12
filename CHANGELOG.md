@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Exclude nested batch output folders from directory and wildcard discovery
 - Added colour signalling and rotation to Python, JSON, and terminal probe reports
 - Treat nonfinite probe numbers as unknown instead of crashing or emitting NaN
 - Reject colliding saved batch outputs before any job starts
