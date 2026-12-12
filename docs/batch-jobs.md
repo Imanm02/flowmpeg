@@ -44,6 +44,14 @@ Version 1 accepts only `schema_version` and `jobs` at the root. Each job accepts
 unique. Unknown fields, duplicate JSON keys, more than 1000 jobs, and files
 larger than 1 MiB are rejected. Parent output directories must already exist.
 
+Every job needs a distinct output destination, even with `--overwrite`. Paths
+such as `small.mp4` and `./small.mp4` refer to the same output and are rejected
+before any job starts. Existing hard links and resolved symlink aliases are
+checked too. For two versions of one input, use names such as
+`phone-chat.mp4` and `phone-archive.mp4`. A later job can still read an earlier
+job's output; only repeated output destinations are rejected. This is a
+preflight check, not a lock against filesystem changes during execution.
+
 Set execution flags on the outer command. Existing files require an explicit
 `flowmpeg manifest jobs.json --overwrite`. The outer `--timeout` overrides
 job timeouts. Failed jobs use the same ordered result and cancellation rules

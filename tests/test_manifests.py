@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -108,6 +109,58 @@ def test_manifest_rejects_duplicate_names_before_execution(tmp_path: Path) -> No
     )
     with pytest.raises(GraphError, match="unique"):
         load_batch_manifest(path)
+
+
+@pytest.mark.parametrize(
+    "alias",
+    ["same.mp4", "./same.mp4", "unused/../same.mp4", "file:{target}", "{target}"],
+)
+def test_manifest_rejects_aliased_output_paths(tmp_path: Path, alias: str) -> None:
+    path = tmp_path / "jobs.json"
+    target = tmp_path / "same.mp4"
+    jobs = [
+        {"name": "First", "command": ["shrink", "one.mov", "-o", "same.mp4"]},
+        {
+            "name": "Second",
+            "command": ["shrink", "two.mov", "-o", alias.format(target=target)],
+        },
+    ]
+    path.write_text(json.dumps({"schema_version": 1, "jobs": jobs}), encoding="utf-8")
+    with pytest.raises(GraphError, match="output destinations must be unique"):
+        load_batch_manifest(path)
+    assert not target.exists()
+
+
+def test_manifest_rejects_hard_linked_outputs(tmp_path: Path) -> None:
+    first = tmp_path / "first.mp4"
+    second = tmp_path / "second.mp4"
+    first.write_bytes(b"original")
+    os.link(first, second)
+    path = tmp_path / "jobs.json"
+    jobs = [
+        {"name": "First", "command": ["shrink", "one.mov", "-o", str(first)]},
+        {"name": "Second", "command": ["shrink", "two.mov", "-o", str(second)]},
+    ]
+    path.write_text(json.dumps({"schema_version": 1, "jobs": jobs}), encoding="utf-8")
+    with pytest.raises(GraphError, match="output destinations must be unique"):
+        load_batch_manifest(path)
+    assert first.read_bytes() == second.read_bytes() == b"original"
+
+
+def test_manifest_cli_rejects_collisions_even_with_overwrite(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "jobs.json"
+    target = tmp_path / "same.mp4"
+    target.write_bytes(b"original")
+    jobs = [
+        {"name": name, "command": ["shrink", "in.mov", "-o", str(target)]}
+        for name in ("First", "Second")
+    ]
+    path.write_text(json.dumps({"schema_version": 1, "jobs": jobs}), encoding="utf-8")
+    assert main(["manifest", str(path), "--overwrite", "--no-progress"]) != 0
+    assert "output destinations must be unique" in capsys.readouterr().err
+    assert target.read_bytes() == b"original"
 
 
 def test_manifest_cli_dry_run_is_json_without_output_files(

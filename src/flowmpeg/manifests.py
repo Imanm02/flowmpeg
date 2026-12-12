@@ -11,6 +11,7 @@ from pathlib import Path
 from flowmpeg.batch import BatchJob
 from flowmpeg.catalog import MANIFEST_COMMANDS, command_spec
 from flowmpeg.errors import GraphError
+from flowmpeg.pathing import local_path
 
 MAX_MANIFEST_BYTES = 1_048_576
 MAX_MANIFEST_JOBS = 1_000
@@ -55,7 +56,37 @@ def load_batch_manifest(path: str | os.PathLike[str]) -> tuple[BatchJob, ...]:
     jobs = tuple(_build_job(entry, source.parent) for entry in entries)
     if len({job.name for job in jobs}) != len(jobs):
         raise GraphError("Batch manifest job names must be unique")
+    _validate_destinations(jobs)
     return jobs
+
+
+def _validate_destinations(jobs: tuple[BatchJob, ...]) -> None:
+    paths: set[str] = set()
+    files: set[tuple[int, int]] = set()
+    for job in jobs:
+        for output in job.plan.outputs:
+            path = local_path(output.destination)
+            identity = (
+                output.destination
+                if path is None
+                else os.path.normcase(os.path.realpath(path))
+            )
+            if identity in paths:
+                raise GraphError("Batch manifest output destinations must be unique")
+            paths.add(identity)
+            if path is not None:
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                if not stat.st_ino:
+                    continue
+                file_id = (stat.st_dev, stat.st_ino)
+                if file_id in files:
+                    raise GraphError(
+                        "Batch manifest output destinations must be unique"
+                    )
+                files.add(file_id)
 
 
 def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
