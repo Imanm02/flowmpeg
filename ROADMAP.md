@@ -175,6 +175,10 @@ only a discussion or test placeholder.
 - Fixed-region blur does not track a moving face, plate, or screen area.
 - Compression quality settings do not guarantee a smaller file than every
   possible input. Measure the result before choosing a delivery setting.
+- HDR workflows support static PQ and HLG. Their bounded metadata sample
+  does not certify every frame or preserve Dolby Vision and HDR10+ metadata.
+- Target-size encoding can reject an oversized candidate. Without overwrite,
+  staged publication requires a filesystem with hard-link support.
 - `add-subtitles` creates a selectable MP4 text track. `burn-subtitles` renders
   external text into video frames through FFmpeg's libass-backed filter.
 - Metadata removal copies selected first streams. It does not claim to remove
@@ -210,10 +214,11 @@ only a discussion or test placeholder.
 - [x] Add optional VMAF measurement when the filter is available.
 - [x] Model adaptive streaming ladders with several renditions.
 
-## Next work
+## Alpha 0.2.0a2 work
 
-The fixes above are implemented and tested. These larger items still need
-implementation; the current limits remain part of the public contract.
+These four tasks are complete in the published alpha. The current limits
+remain part of the public contract. See the [release checks](docs/release-checks.md)
+for the tested snapshot and artifact hashes.
 
 - [x] Add explicit HDR compression policies. Typed probe reports now expose
   colour signalling, but `shrink` still requests eight-bit output. Define
@@ -230,7 +235,7 @@ implementation; the current limits remain part of the public contract.
   paths and logs with the existing rules, and make history removable. On
   startup, mark unfinished work as interrupted; do not rerun an encode or an
   installation automatically. Keep this local without a hosted service.
-- [ ] Prepare the next alpha release from a tested `main` snapshot.
+- [x] Prepare the next alpha release from a tested `main` snapshot.
   Review API compatibility and known limits, build a wheel and source archive,
   and test fresh installations on Windows, macOS, and Linux. Include the
   Python-backed Windows command in the installed-package checks. Publish new

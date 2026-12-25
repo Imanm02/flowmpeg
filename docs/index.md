@@ -73,9 +73,12 @@ building one does not start FFmpeg.
 
 ## Browse by media domain
 
+The [0.2.0a2 release checks](release-checks.md) record the tested platforms,
+fresh-install results, artifact hashes, and limits of the generated media tests.
+
 | Domain | Useful starting commands | Python area |
 |---|---|---|
-| Video delivery | `shrink`, `shrink-batch`, `compress`, `resize`, `social`, `reframe` | `shrink_video`, `compress_video`, `resize`, `social_video` |
+| Video delivery | `shrink`, `fit-size`, `hdr`, `shrink-batch`, `compress`, `resize`, `social` | `shrink_video`, `shrink_to_size`, `shrink_hdr`, `compress_video`, `social_video` |
 | Timeline edits | `cut`, `speed`, `freeze`, `bounce` | `trim`, `change_speed`, `freeze_end` |
 | Audio | `audio`, `mix`, `voice`, `crossfade` | `extract_audio`, `mix_audio_files`, `podcast_voice` |
 | Composition | `pip`, `grid`, `mark`, `audiogram` | `picture_in_picture`, `grid`, `watermark` |

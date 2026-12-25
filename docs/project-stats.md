@@ -20,10 +20,10 @@ source change.
 | Test function definitions | 696 | `tests/test_*.py` |
 | UI test function definitions | 162 | `tests/test_ui_*.py` |
 | FFmpeg integration tests | 52 | Pytest markers |
-| Documentation pages | 22 | `docs/*.md` |
+| Documentation pages | 23 | `docs/*.md` |
 | Documented command lines | 632 | Markdown code lines |
-| Completed roadmap items | 144 | `ROADMAP.md` |
-| Open roadmap items | 1 | `ROADMAP.md` |
+| Completed roadmap items | 145 | `ROADMAP.md` |
+| Open roadmap items | 0 | `ROADMAP.md` |
 
 ## Category matrix
 
