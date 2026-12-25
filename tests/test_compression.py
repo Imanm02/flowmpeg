@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from flowmpeg import (
+    FlowmpegError,
     GraphError,
     JobCancelledError,
     OutputExistsError,
@@ -169,6 +170,32 @@ def test_publish_does_not_replace_an_unexpected_destination(tmp_path: Path) -> N
     with pytest.raises(OutputExistsError, match="already exists"):
         _publish(candidate, target, "in.mov", False)
     assert target.read_bytes() == b"original"
+
+
+def test_workspace_storage_failure_has_a_typed_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "out.mp4"
+    target.write_bytes(b"keep")
+    monkeypatch.setattr("flowmpeg.compression.probe", lambda *a, **k: _info("2"))
+
+    def deny(**kwargs: object) -> None:
+        raise PermissionError("workspace denied")
+
+    monkeypatch.setattr("flowmpeg.compression.tempfile.TemporaryDirectory", deny)
+    with pytest.raises(FlowmpegError, match="workspace file operation"):
+        shrink_to_size(
+            tmp_path / "in.mov", target, target_bytes=200_000, overwrite=True
+        ).run()
+    assert target.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("timeout", [0, -1, True, 10**1000])
+def test_compression_rejects_invalid_timeouts_before_io(timeout: float) -> None:
+    with pytest.raises(GraphError, match="Timeout"):
+        shrink_to_size("missing.mov", "out.mp4", target_bytes=200_000).run(
+            timeout=timeout
+        )
 
 
 @pytest.mark.integration

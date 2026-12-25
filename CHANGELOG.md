@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Report compression workspace failures with typed errors and validate timeouts
 - Added bounded local UI history with interrupted recovery and a no-history mode
 - Bounded URL scheme matching so long diagnostic logs do not stall redaction
 - Added `hdr` terminal and UI policy selection with capability preflight

@@ -6,7 +6,8 @@ import math
 import os
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from flowmpeg.errors import (
 )
 from flowmpeg.pathing import local_path, same_destination
 from flowmpeg.plan import Plan, output
-from flowmpeg.probe import MediaInfo, probe
+from flowmpeg.probe import MediaInfo, _positive_finite_number, probe
 from flowmpeg.progress import Progress
 from flowmpeg.runner import RunResult
 from flowmpeg.shortcuts import _shrink_video_stream
@@ -216,9 +217,7 @@ class TargetSizeWorkflow:
         probe_limit = _probe_limit(deadline, probe_timeout)
         info = probe(_source_path(self.source), ffprobe=ffprobe, timeout=probe_limit)
         budget = self.budget(info)
-        with tempfile.TemporaryDirectory(
-            prefix=".flowmpeg-size-", dir=target.parent
-        ) as directory:
+        with _workspace(target, ".flowmpeg-size-") as directory:
             first, second = self.plans(budget)
             for plan in (first, second):
                 encoding = plan.run(
@@ -322,15 +321,19 @@ def _positive_int(name: str, value: int) -> None:
         raise GraphError(f"{name} must be a positive integer")
 
 
+@contextmanager
+def _workspace(target: Path, prefix: str) -> Iterator[Path]:
+    try:
+        with tempfile.TemporaryDirectory(prefix=prefix, dir=target.parent) as directory:
+            yield Path(directory)
+    except OSError as error:
+        raise FlowmpegError("A compression workspace file operation failed") from error
+
+
 def _deadline(timeout: float | None) -> float | None:
     if timeout is None:
         return None
-    if (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, int | float)
-        or not math.isfinite(timeout)
-        or timeout <= 0
-    ):
+    if not _positive_finite_number(timeout):
         raise GraphError("Timeout must be positive and finite")
     return time.monotonic() + timeout
 
@@ -348,12 +351,7 @@ def _probe_limit(deadline: float | None, timeout: float | None) -> float | None:
     remaining = _remaining(deadline)
     if timeout is None:
         return remaining
-    if (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, int | float)
-        or not math.isfinite(timeout)
-        or timeout <= 0
-    ):
+    if not _positive_finite_number(timeout):
         raise GraphError("Probe timeout must be positive and finite")
     return timeout if remaining is None else min(remaining, timeout)
 

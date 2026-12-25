@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -20,6 +19,7 @@ from flowmpeg.compression import (
     _remaining,
     _source_path,
     _validate_paths,
+    _workspace,
 )
 from flowmpeg.diagnostics import redact_text
 from flowmpeg.errors import (
@@ -222,9 +222,7 @@ class HdrWorkflow:
             ffmpeg, filters, encoders, _probe_limit(deadline, probe_timeout)
         )
         _check_cancelled(cancelled)
-        with tempfile.TemporaryDirectory(
-            prefix=".flowmpeg-hdr-", dir=target.parent
-        ) as directory:
+        with _workspace(target, ".flowmpeg-hdr-") as directory:
             encoding = plan.run(
                 ffmpeg=ffmpeg,
                 cwd=directory,
