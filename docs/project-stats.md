@@ -9,21 +9,21 @@ source change.
 
 | Measure | Count | Source |
 |---|---:|---|
-| Canonical terminal commands | 93 | `COMMAND_CATALOG` |
-| Generated UI command forms | 93 | UI schema builder |
-| Command aliases | 118 | `COMMAND_CATALOG` |
+| Canonical terminal commands | 94 | `COMMAND_CATALOG` |
+| Generated UI command forms | 94 | UI schema builder |
+| Command aliases | 119 | `COMMAND_CATALOG` |
 | Python shortcut functions | 69 | `shortcuts.__all__` |
-| One-line terminal examples | 94 | CLI example catalog |
+| One-line terminal examples | 96 | CLI example catalog |
 | Stable error identifiers | 16 | CLI error guide |
 | Stable audit findings | 20 | Media audit |
 | Doctor feature groups | 19 | Doctor requirements |
-| Test function definitions | 683 | `tests/test_*.py` |
+| Test function definitions | 684 | `tests/test_*.py` |
 | UI test function definitions | 152 | `tests/test_ui_*.py` |
 | FFmpeg integration tests | 52 | Pytest markers |
 | Documentation pages | 22 | `docs/*.md` |
-| Documented command lines | 625 | Markdown code lines |
-| Completed roadmap items | 142 | `ROADMAP.md` |
-| Open roadmap items | 3 | `ROADMAP.md` |
+| Documented command lines | 630 | Markdown code lines |
+| Completed roadmap items | 143 | `ROADMAP.md` |
+| Open roadmap items | 2 | `ROADMAP.md` |
 
 ## Category matrix
 
@@ -33,7 +33,7 @@ counts distinct canonical commands with at least one built-in example.
 | Category | Commands | Aliases | Examples | Coverage | Python | Bar |
 |---|---:|---:|---:|---:|---:|---|
 | composition | 10 | 10 | 10 | 10/10 (100%) | 9 | `##########` |
-| video | 26 | 37 | 27 | 26/26 (100%) | 21 | `##########################` |
+| video | 27 | 38 | 29 | 27/27 (100%) | 21 | `###########################` |
 | audio | 21 | 29 | 21 | 21/21 (100%) | 14 | `#####################` |
 | effects | 5 | 4 | 5 | 5/5 (100%) | 5 | `#####` |
 | images | 7 | 9 | 7 | 7/7 (100%) | 6 | `#######` |
@@ -51,7 +51,7 @@ The bar uses one `#` per canonical command carrying the tag.
 | accessibility | 4 | 4 | `####` |
 | archive | 21 | 21 | `#####################` |
 | copy | 7 | 7 | `#######` |
-| creator | 53 | 54 | `#####################################################` |
+| creator | 54 | 56 | `######################################################` |
 | delivery | 28 | 29 | `############################` |
 | discover | 6 | 6 | `######` |
 | inspect | 11 | 11 | `###########` |

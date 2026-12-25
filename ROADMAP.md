@@ -214,7 +214,7 @@ only a discussion or test placeholder.
 The fixes above are implemented and tested. These larger items still need
 implementation; the current limits remain part of the public contract.
 
-- [ ] Add explicit HDR compression policies. Typed probe reports now expose
+- [x] Add explicit HDR compression policies. Typed probe reports now expose
   colour signalling, but `shrink` still requests eight-bit output. Define
   separate choices for keeping HDR and converting to SDR, check the required
   filters and encoders, and test PQ and HLG with real encodes. State which

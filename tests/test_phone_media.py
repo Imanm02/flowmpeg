@@ -11,6 +11,7 @@ from typing import cast
 import pytest
 
 from flowmpeg import input, output, probe, probe_raw, shortcuts, shrink_hdr
+from flowmpeg.cli import main
 from flowmpeg.hdr import HdrPolicy
 
 _X265 = "pools=1:frame-threads=1:log-level=error"
@@ -231,6 +232,7 @@ def test_hdr_workflow_encodes_pq_and_hlg_with_explicit_policy(
     tools: tuple[str, str],
     tmp_path: Path,
     policy: HdrPolicy,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     source, transfer = hdr_source
     target = tmp_path / f"{policy}.mp4"
@@ -260,6 +262,27 @@ def test_hdr_workflow_encodes_pq_and_hlg_with_explicit_policy(
     ]
     if policy == "sdr":
         assert not hdr_metadata
+        assert (
+            main(
+                [
+                    "hdr",
+                    str(source),
+                    "--policy",
+                    "sdr",
+                    "--preset",
+                    "ultrafast",
+                    "--max-height",
+                    "48",
+                    "--no-progress",
+                    "--json",
+                    "-o",
+                    str(tmp_path / "cli-sdr.mp4"),
+                ]
+            )
+            == 0
+        )
+        report = json.loads(capsys.readouterr().out)
+        assert report["policy"] == "sdr" and report["actual_bytes"] > 0
     elif transfer == "smpte2084":
         original = [
             item

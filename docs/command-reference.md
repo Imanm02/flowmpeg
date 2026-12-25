@@ -21,7 +21,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `still-image-video` | `still-video` | image and audio | video | `creator` | `web-video` | `encoder:aac`, `encoder:libx264`, `filter:pad`, `filter:scale`, `filter:setsar`, `muxer:mp4` |
 | `podcast-audiogram` | `audiogram` | image and audio | video | `creator` | `audiogram` | `encoder:aac`, `encoder:libx264`, `filter:asplit`, `filter:colorkey`, `filter:overlay`, `filter:pad`, `filter:scale`, `filter:setsar`, `filter:showwaves`, `muxer:mp4` |
 
-## Video (26)
+## Video (27)
 
 | Command | Aliases | Input | Output | Tags | Doctor group | Exact needs |
 |---|---|---|---|---|---|---|
@@ -40,6 +40,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `compress-video` | `compress`, `smaller` | media | media | `creator`, `delivery`, `silent-input` | `web-video` | `encoder:aac`, `encoder:libx264`, `filter:scale`, `muxer:mp4` |
 | `shrink-video` | `shrink`, `reduce-size`, `small-video` | media | media | `creator`, `delivery`, `silent-input` | `size-video` | `encoder:aac`, `encoder:libopus`, `encoder:libx264`, `encoder:libx265`, `filter:fps`, `filter:scale`, `muxer:mp4` |
 | `shrink-to-size` | `fit-size` | media | media | `creator` | `web-video` | `encoder:aac`, `encoder:libx264`, `filter:fps`, `filter:scale`, `muxer:mp4`, `muxer:null` |
+| `shrink-hdr` | `hdr` | media | media | `creator` | `size-video` | `encoder:aac`, `encoder:libx264`, `encoder:libx265`, `filter:format`, `filter:fps`, `filter:scale`, `filter:sidedata`, `filter:tonemap`, `filter:zscale`, `muxer:mp4` |
 | `reframe` | `fill-frame` | media | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:scale`, `filter:setsar`, `muxer:mp4` |
 | `social-video` | `social` | media | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:gblur`, `filter:overlay`, `filter:scale`, `filter:split`, `muxer:mp4` |
 | `set-frame-rate` | `fps` | media | media | `creator`, `archive`, `silent-input` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:fps`, `muxer:mp4` |

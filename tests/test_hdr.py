@@ -6,8 +6,10 @@ from typing import cast
 import pytest
 
 from flowmpeg import GraphError, shrink_hdr
+from flowmpeg.cli import main
 from flowmpeg.hdr import HdrPolicy, _require_capabilities, _static_parameters
 from flowmpeg.probe import parse_probe_data, probe_raw
+from flowmpeg.ui.schema_builder import build_ui_schema
 
 
 def test_hdr_plans_require_known_input_colour() -> None:
@@ -18,6 +20,18 @@ def test_hdr_plans_require_known_input_colour() -> None:
         )
     with pytest.raises(GraphError, match="requires a video"):
         workflow.plan(parse_probe_data({}), {})
+
+
+def test_hdr_terminal_dry_run_and_ui_policy(capsys: pytest.CaptureFixture[str]) -> None:
+    assert (
+        main(["hdr", "missing.mov", "--policy", "sdr", "-o", "out.mp4", "--dry-run"])
+        == 0
+    )
+    assert "Policy: sdr" in capsys.readouterr().out
+    command = build_ui_schema().command("shrink-hdr")
+    assert command is not None
+    policy = next(field for field in command.fields if field.name == "policy")
+    assert policy.required and policy.choices == ("preserve", "sdr")
 
 
 def test_dynamic_retention_is_not_a_supported_policy() -> None:

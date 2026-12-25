@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `hdr` terminal and UI policy selection with capability preflight
 - Added explicit static HDR preservation and HDR-to-SDR Python workflows
 - Added `fit-size` terminal and UI controls with decimal MB limits and JSON reports
 - Added a staged two-pass Python workflow with a measured output byte limit

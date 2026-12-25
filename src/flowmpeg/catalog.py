@@ -154,6 +154,13 @@ _BASE_COMMAND_CATALOG = (
         capability_group="web-video",
     ),
     CommandSpec(
+        "shrink-hdr",
+        "video",
+        "Keep static HDR or tone map to SDR",
+        ("hdr",),
+        capability_group="size-video",
+    ),
+    CommandSpec(
         "reframe",
         "video",
         "Fill a fixed video frame",
@@ -867,6 +874,18 @@ def _requirements(*names: str) -> tuple[str, ...]:
 
 
 _COMMAND_REQUIREMENTS = {
+    "shrink-hdr": _requirements(
+        "encoder:aac",
+        "encoder:libx264",
+        "encoder:libx265",
+        "filter:format",
+        "filter:scale",
+        "filter:fps",
+        "filter:zscale",
+        "filter:tonemap",
+        "filter:sidedata",
+        "muxer:mp4",
+    ),
     "shrink-to-size": _requirements(
         "encoder:aac",
         "encoder:libx264",

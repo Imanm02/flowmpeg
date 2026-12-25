@@ -112,7 +112,24 @@ These are synthetic signal and timing tests. They do not replace visual checks
 of real camera footage. The VFR tests inspect frame timestamps directly, rather
 than inferring timing from a container's duration or average frame-rate field.
 
-## Explicit HDR compression from Python
+## Explicit HDR compression
+
+Keep static HDR in ten-bit HEVC, or make an SDR copy for an older player:
+
+```console
+flowmpeg hdr hdr-phone.mov --policy preserve -o hdr-small.mp4
+flowmpeg hdr hdr-phone.mov --policy sdr --crf 24 -o sdr-small.mp4
+flowmpeg hdr hdr-phone.mov --policy sdr --max-height 1080 --crf 22 -o sdr-1080.mp4 --json
+flowmpeg hdr hdr-phone.mov --policy preserve -o hdr-small.mp4 --dry-run
+flowmpeg doctor --command shrink-hdr
+```
+
+`--policy` is required in the terminal and UI form. `doctor` checks the
+requirements for both policies; the workflow itself checks only the selected
+path. Use `--preset` for encoder speed and optional `--fps` to choose a new
+frame rate. Dry runs describe preflight and staging without opening media.
+
+The equivalent Python workflows are:
 
 ```python
 from flowmpeg import shrink_hdr
