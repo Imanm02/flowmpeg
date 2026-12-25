@@ -10,7 +10,8 @@ from typing import cast
 
 import pytest
 
-from flowmpeg import input, output, probe, probe_raw, shortcuts
+from flowmpeg import input, output, probe, probe_raw, shortcuts, shrink_hdr
+from flowmpeg.hdr import HdrPolicy
 
 _X265 = "pools=1:frame-threads=1:log-level=error"
 _MASTERING = "master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400"
@@ -221,6 +222,55 @@ def test_explicit_hdr_encode_keeps_ten_bit_colour_signalling(
     assert stream["color_primaries"] == "bt2020"
     assert stream["color_space"] == "bt2020nc"
     assert (stream["width"], stream["height"]) == (72, 48)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("policy", ["preserve", "sdr"])
+def test_hdr_workflow_encodes_pq_and_hlg_with_explicit_policy(
+    hdr_source: tuple[Path, str],
+    tools: tuple[str, str],
+    tmp_path: Path,
+    policy: HdrPolicy,
+) -> None:
+    source, transfer = hdr_source
+    target = tmp_path / f"{policy}.mp4"
+    result = shrink_hdr(
+        source,
+        target,
+        policy=policy,
+        max_height=48,
+        preset="ultrafast",
+        include_audio=False,
+    ).run(ffmpeg=tools[0], ffprobe=tools[1], timeout=30)
+    video = probe(target, ffprobe=tools[1]).video_streams[0]
+    assert (video.width, video.height) == (72, 48)
+    assert result.actual_bytes == target.stat().st_size
+    assert not list(tmp_path.glob(".flowmpeg-hdr-*"))
+    assert video.color_transfer == (transfer if policy == "preserve" else "bt709")
+    assert video.pixel_format == ("yuv420p10le" if policy == "preserve" else "yuv420p")
+    assert video.color_primaries == ("bt2020" if policy == "preserve" else "bt709")
+    metadata = cast(
+        list[dict[str, object]], _frames(target, tools)[0].get("side_data_list", [])
+    )
+    hdr_metadata = [
+        item
+        for item in metadata
+        if item["side_data_type"]
+        in {"Mastering display metadata", "Content light level metadata"}
+    ]
+    if policy == "sdr":
+        assert not hdr_metadata
+    elif transfer == "smpte2084":
+        original = [
+            item
+            for item in cast(
+                list[dict[str, object]], _frames(source, tools)[0]["side_data_list"]
+            )
+            if item["side_data_type"]
+            in {"Mastering display metadata", "Content light level metadata"}
+        ]
+        assert hdr_metadata == original
+        assert set(result.static_metadata) == {"master-display", "max-cll"}
 
 
 @pytest.mark.integration

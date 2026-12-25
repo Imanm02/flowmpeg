@@ -59,6 +59,7 @@ from flowmpeg.errors import (
     OutputExistsError,
     ProbeError,
 )
+from flowmpeg.hdr import HdrPolicy, HdrResult, HdrWorkflow, shrink_hdr
 from flowmpeg.loudness import LoudnessMeasurement, measure_loudness
 from flowmpeg.manifests import load_batch_manifest
 from flowmpeg.model import Expression, MediaGraph, StreamKind, expr
@@ -124,6 +125,10 @@ from flowmpeg.workflows import (
 __version__ = "0.2.0a1"
 
 __all__ = [
+    "HdrPolicy",
+    "HdrResult",
+    "HdrWorkflow",
+    "shrink_hdr",
     "CompressionResult",
     "SizeBudget",
     "TargetSizeError",

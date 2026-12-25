@@ -140,8 +140,9 @@ def probe_raw(
     *,
     ffprobe: str = "ffprobe",
     timeout: float | None = None,
+    video_packets: int | None = None,
 ) -> dict[str, object]:
-    """Inspect a media source and return the decoded FFprobe JSON object."""
+    """Return FFprobe JSON, optionally sampling a bounded video packet interval."""
 
     source_text = os.fspath(source)
     if not source_text:
@@ -154,6 +155,12 @@ def probe_raw(
         )
     if timeout is not None and not _positive_finite_number(timeout):
         raise ValueError("Probe timeout must be positive and finite")
+    if video_packets is not None and (
+        isinstance(video_packets, bool)
+        or not isinstance(video_packets, int)
+        or not 1 <= video_packets <= 64
+    ):
+        raise ValueError("Video packet samples must be between 1 and 64")
 
     argv = (
         ffprobe,
@@ -163,6 +170,17 @@ def probe_raw(
         "-show_streams",
         "-of",
         "json",
+        *(
+            (
+                "-select_streams",
+                "v:0",
+                "-show_frames",
+                "-read_intervals",
+                f"%+#{video_packets}",
+            )
+            if video_packets is not None
+            else ()
+        ),
         source_text,
     )
     try:

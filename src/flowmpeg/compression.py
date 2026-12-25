@@ -213,10 +213,7 @@ class TargetSizeWorkflow:
         deadline = _deadline(timeout)
         _check_cancelled(cancelled)
         target = _check_target(self.source, self.destination, self.overwrite)
-        remaining = _remaining(deadline)
-        probe_limit = remaining if probe_timeout is None else probe_timeout
-        if remaining is not None and probe_limit is not None:
-            probe_limit = min(remaining, probe_limit)
+        probe_limit = _probe_limit(deadline, probe_timeout)
         info = probe(_source_path(self.source), ffprobe=ffprobe, timeout=probe_limit)
         budget = self.budget(info)
         with tempfile.TemporaryDirectory(
@@ -345,6 +342,20 @@ def _remaining(deadline: float | None) -> float | None:
     if remaining <= 0:
         raise JobTimeoutError("Compression workflow timed out")
     return remaining
+
+
+def _probe_limit(deadline: float | None, timeout: float | None) -> float | None:
+    remaining = _remaining(deadline)
+    if timeout is None:
+        return remaining
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, int | float)
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise GraphError("Probe timeout must be positive and finite")
+    return timeout if remaining is None else min(remaining, timeout)
 
 
 def _check_cancelled(cancelled: Callable[[], bool] | None) -> None:

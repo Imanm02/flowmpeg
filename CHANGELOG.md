@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added explicit static HDR preservation and HDR-to-SDR Python workflows
 - Added `fit-size` terminal and UI controls with decimal MB limits and JSON reports
 - Added a staged two-pass Python workflow with a measured output byte limit
 - Exclude nested batch output folders from directory and wildcard discovery

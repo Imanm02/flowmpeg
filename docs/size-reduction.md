@@ -112,6 +112,47 @@ These are synthetic signal and timing tests. They do not replace visual checks
 of real camera footage. The VFR tests inspect frame timestamps directly, rather
 than inferring timing from a container's duration or average frame-rate field.
 
+## Explicit HDR compression from Python
+
+```python
+from flowmpeg import shrink_hdr
+
+keep_hdr = shrink_hdr("hdr-phone.mov", "hdr-small.mp4", policy="preserve")
+make_sdr = shrink_hdr("hdr-phone.mov", "sdr-small.mp4", policy="sdr", crf=24)
+print(keep_hdr.explain())
+print(make_sdr.explain())
+```
+
+Call either workflow's `run()` method to encode. Both require known BT.2020
+primaries, PQ or HLG transfer, a BT.2020 nonconstant matrix, and reported colour
+range. Missing tags stop the job; no input transfer is guessed. The first video
+and optional first audio track are selected. Height is capped at 720 by default,
+frame timing is kept unless FPS is set, and audio uses AAC 96k.
+
+| Policy | Output | Static metadata |
+|---|---|---|
+| `preserve` | Ten-bit HEVC with matching PQ or HLG tags | Sampled mastering-display and content-light values are passed to x265 |
+| `sdr` | Eight-bit BT.709 H.264 using Hable tone mapping | Frame side data is removed after conversion |
+
+The conversion uses linear-light floating-point processing as required by
+[FFmpeg tonemap](https://ffmpeg.org/ffmpeg-filters.html#tonemap). Static HDR
+numbers must be represented exactly in the units accepted by
+[x265](https://x265.readthedocs.io/en/master/cli.html#cmdoption-master-display).
+The required filters and encoders are checked before an encode starts. A
+missing `zscale` or `tonemap` produces an explanation instead of a fallback.
+
+These workflows support static HDR only. The metadata probe reads an interval
+of up to 64 packets, not the entire movie. Detected dynamic HDR and changing
+static metadata are rejected. Metadata appearing later cannot be certified by
+that sample, so do not use this as a Dolby Vision or HDR10+ retention workflow.
+Keep the camera original. Tone mapping is a delivery choice, not a claim of
+matching every display's HDR rendering.
+
+Both workflows stage their candidate beside the destination. An existing
+destination remains intact after encoding failure or cancellation, even when
+overwrite was allowed. The same hard-link publication rule as `fit-size`
+applies when overwrite is off.
+
 ## Your exact tiny MOV command
 
 Your FFmpeg command:
