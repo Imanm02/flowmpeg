@@ -17,9 +17,9 @@ source change.
 | Stable error identifiers | 16 | CLI error guide |
 | Stable audit findings | 20 | Media audit |
 | Doctor feature groups | 19 | Doctor requirements |
-| Test function definitions | 664 | `tests/test_*.py` |
+| Test function definitions | 673 | `tests/test_*.py` |
 | UI test function definitions | 152 | `tests/test_ui_*.py` |
-| FFmpeg integration tests | 50 | Pytest markers |
+| FFmpeg integration tests | 51 | Pytest markers |
 | Documentation pages | 22 | `docs/*.md` |
 | Documented command lines | 621 | Markdown code lines |
 | Completed roadmap items | 141 | `ROADMAP.md` |

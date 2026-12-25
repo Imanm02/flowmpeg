@@ -1,0 +1,352 @@
+"""Staged compression workflows with measured output contracts."""
+
+from __future__ import annotations
+
+import math
+import os
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from flowmpeg.diagnostics import redact_text
+from flowmpeg.errors import (
+    FlowmpegError,
+    GraphError,
+    JobCancelledError,
+    JobTimeoutError,
+    OutputExistsError,
+)
+from flowmpeg.pathing import local_path, same_destination
+from flowmpeg.plan import Plan, output
+from flowmpeg.probe import MediaInfo, probe
+from flowmpeg.progress import Progress
+from flowmpeg.runner import RunResult
+from flowmpeg.shortcuts import _shrink_video_stream
+from flowmpeg.streams import VideoStream, input
+
+
+class TargetSizeError(FlowmpegError):
+    """A completed candidate exceeded its requested byte limit."""
+
+    def __init__(self, requested_bytes: int, actual_bytes: int) -> None:
+        self.requested_bytes = requested_bytes
+        self.actual_bytes = actual_bytes
+        super().__init__(
+            f"Encoded candidate is {actual_bytes} bytes, above the "
+            f"{requested_bytes}-byte limit; the destination was not changed"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SizeBudget:
+    """Bitrate allocation for one target-size encode."""
+
+    target_bytes: int
+    duration: float
+    reserve_bytes: int
+    video_bitrate: int
+    audio_bitrate: int
+
+    def __post_init__(self) -> None:
+        for name, value in (
+            ("Target bytes", self.target_bytes),
+            ("Reserve bytes", self.reserve_bytes),
+            ("Video bitrate", self.video_bitrate),
+        ):
+            _positive_int(name, value)
+        if (
+            not isinstance(self.duration, int | float)
+            or isinstance(self.duration, bool)
+            or not math.isfinite(self.duration)
+            or self.duration <= 0
+        ):
+            raise GraphError("Budget duration must be positive and finite")
+        if (
+            isinstance(self.audio_bitrate, bool)
+            or not isinstance(self.audio_bitrate, int)
+            or self.audio_bitrate < 0
+        ):
+            raise GraphError("Budget audio bitrate must be a nonnegative integer")
+        if self.reserve_bytes >= self.target_bytes:
+            raise GraphError("Budget reserve must be less than the target")
+
+
+@dataclass(frozen=True, slots=True)
+class CompressionResult:
+    """Measured candidate size and the published encoding result."""
+
+    encoding: RunResult
+    actual_bytes: int
+    budget: SizeBudget | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TargetSizeWorkflow:
+    """Two-pass H.264 encoding with a checked final byte limit."""
+
+    source: str
+    destination: str
+    target_bytes: int
+    max_height: int | None = 720
+    fps: int = 30
+    audio_kbps: int = 96
+    include_audio: bool = True
+    overwrite: bool = False
+
+    def __post_init__(self) -> None:
+        _validate_paths(self.source, self.destination, self.overwrite)
+        _positive_int("Target bytes", self.target_bytes)
+        if self.target_bytes > 2**63 - 1:
+            raise GraphError("Target bytes must fit a signed 64-bit integer")
+        _positive_int("Audio kbps", self.audio_kbps)
+        if not isinstance(self.include_audio, bool):
+            raise GraphError("Include audio must be Boolean")
+        self._video()
+
+    def _video(self) -> VideoStream:
+        return _shrink_video_stream(
+            input(_source_path(self.source)).video(),
+            max_width=None,
+            max_height=self.max_height,
+            fps=self.fps,
+        )
+
+    def budget(self, info: MediaInfo) -> SizeBudget:
+        """Allocate bitrate from selected video duration without starting tools."""
+
+        if not info.video_streams:
+            raise GraphError("Target-size encoding requires a video stream")
+        video = info.video_streams[0]
+        if video.color_transfer in {"smpte2084", "arib-std-b67"}:
+            raise GraphError(
+                "Convert HDR to SDR explicitly before target-size encoding"
+            )
+        duration = video.duration if video.duration is not None else info.duration
+        if duration is None or not math.isfinite(duration) or duration <= 0:
+            raise GraphError("Target-size encoding requires a known positive duration")
+        audio_bitrate = (
+            self.audio_kbps * 1000 if self.include_audio and info.audio_streams else 0
+        )
+        reserve = max(65_536, math.ceil(self.target_bytes * 0.05))
+        video_bitrate = (
+            math.floor((self.target_bytes - reserve) * 8 / duration) - audio_bitrate
+        )
+        if video_bitrate < 32_000:
+            raise GraphError("Target is too small for the duration and audio budget")
+        return SizeBudget(
+            self.target_bytes, duration, reserve, video_bitrate, audio_bitrate
+        )
+
+    def plans(self, budget: SizeBudget) -> tuple[Plan, Plan]:
+        """Build both passes for an owned workspace used as the process cwd."""
+
+        if (
+            not isinstance(budget, SizeBudget)
+            or budget.target_bytes != self.target_bytes
+        ):
+            raise GraphError("Size budget must match the workflow target")
+        _positive_int("Video bitrate", budget.video_bitrate)
+        common = (
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-pix_fmt",
+            "yuv420p",
+            "-b:v",
+            str(budget.video_bitrate),
+            "-passlogfile",
+            "encode-pass",
+            "-t",
+            str(budget.duration),
+        )
+        first = output(
+            self._video(),
+            to=os.devnull,
+            args=(*common, "-pass", "1", "-an", "-f", "null"),
+        ).overwrite()
+        audio = (
+            (input(_source_path(self.source)).audio(),) if budget.audio_bitrate else ()
+        )
+        second = output(
+            self._video(),
+            *audio,
+            to="candidate.mp4",
+            args=(
+                *common,
+                "-pass",
+                "2",
+                "-movflags",
+                "+faststart",
+                *(("-c:a", "aac", "-b:a", str(budget.audio_bitrate)) if audio else ()),
+            ),
+        )
+        return first, second
+
+    def explain(self, ffmpeg: str = "ffmpeg") -> str:
+        """Describe the workflow without probing or writing files."""
+
+        del ffmpeg
+        return (
+            f"Source: {redact_text(self.source)}\n"
+            f"Target: at most {self.target_bytes} bytes\n"
+            "Probe duration and audio, then allocate H.264 and AAC bitrates\n"
+            "Run two passes in an owned temporary workspace\n"
+            "Publish only after measuring the candidate file\n"
+            f"Output: {redact_text(self.destination)}"
+        )
+
+    def run(
+        self,
+        *,
+        ffmpeg: str = "ffmpeg",
+        ffprobe: str = "ffprobe",
+        probe_timeout: float | None = 10.0,
+        timeout: float | None = None,
+        cancelled: Callable[[], bool] | None = None,
+        on_progress: Callable[[Progress], None] | None = None,
+    ) -> CompressionResult:
+        """Encode both passes and leave existing destinations intact on failure."""
+
+        deadline = _deadline(timeout)
+        _check_cancelled(cancelled)
+        target = _check_target(self.source, self.destination, self.overwrite)
+        remaining = _remaining(deadline)
+        probe_limit = remaining if probe_timeout is None else probe_timeout
+        if remaining is not None and probe_limit is not None:
+            probe_limit = min(remaining, probe_limit)
+        info = probe(_source_path(self.source), ffprobe=ffprobe, timeout=probe_limit)
+        budget = self.budget(info)
+        with tempfile.TemporaryDirectory(
+            prefix=".flowmpeg-size-", dir=target.parent
+        ) as directory:
+            first, second = self.plans(budget)
+            for plan in (first, second):
+                encoding = plan.run(
+                    ffmpeg=ffmpeg,
+                    cwd=directory,
+                    cancelled=cancelled,
+                    on_progress=on_progress,
+                    expected_duration=budget.duration,
+                    timeout=_remaining(deadline),
+                )
+            candidate = Path(directory) / "candidate.mp4"
+            actual = candidate.stat().st_size
+            if actual > self.target_bytes:
+                raise TargetSizeError(self.target_bytes, actual)
+            _check_cancelled(cancelled)
+            _remaining(deadline)
+            _publish(candidate, target, self.source, self.overwrite)
+        return CompressionResult(
+            replace(encoding, outputs=(str(target),)), actual, budget
+        )
+
+
+def shrink_to_size(
+    source: str | os.PathLike[str],
+    destination: str | os.PathLike[str],
+    *,
+    target_bytes: int,
+    max_height: int | None = 720,
+    fps: int = 30,
+    audio_kbps: int = 96,
+    include_audio: bool = True,
+    overwrite: bool = False,
+) -> TargetSizeWorkflow:
+    """Build a target-size workflow without reading media."""
+
+    return TargetSizeWorkflow(
+        os.fspath(source),
+        os.fspath(destination),
+        target_bytes,
+        max_height,
+        fps,
+        audio_kbps,
+        include_audio,
+        overwrite,
+    )
+
+
+def _validate_paths(source: str, destination: str, overwrite: bool) -> None:
+    for value in (source, destination):
+        if (
+            not isinstance(value, str)
+            or not value
+            or value.startswith("-")
+            or local_path(value) is None
+        ):
+            raise GraphError("Compression workflows require local file paths")
+    if Path(destination).suffix.lower() != ".mp4":
+        raise GraphError("Compression output must be an MP4 file")
+    if same_destination(source, destination):
+        raise GraphError("Compression output cannot replace its input")
+    if not isinstance(overwrite, bool):
+        raise GraphError("Overwrite must be Boolean")
+
+
+def _source_path(source: str) -> str:
+    path = local_path(source)
+    if path is None:
+        raise GraphError("Compression requires a local input")
+    return str(path.resolve())
+
+
+def _check_target(source: str, destination: str, overwrite: bool) -> Path:
+    _validate_paths(source, destination, overwrite)
+    path = local_path(destination)
+    assert path is not None
+    target = Path(os.path.abspath(path))
+    if not target.parent.is_dir():
+        raise GraphError("Compression output parent directory must exist")
+    if os.path.lexists(target) and (not overwrite or target.is_dir()):
+        raise OutputExistsError("Compression output already exists")
+    return target
+
+
+def _publish(candidate: Path, target: Path, source: str, overwrite: bool) -> None:
+    _check_target(source, str(target), overwrite)
+    try:
+        if overwrite:
+            os.replace(candidate, target)
+        else:
+            os.link(candidate, target)
+    except FileExistsError as error:
+        raise OutputExistsError(
+            "Compression output appeared during encoding"
+        ) from error
+    except OSError as error:
+        raise FlowmpegError("Could not publish compression output") from error
+
+
+def _positive_int(name: str, value: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise GraphError(f"{name} must be a positive integer")
+
+
+def _deadline(timeout: float | None) -> float | None:
+    if timeout is None:
+        return None
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, int | float)
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise GraphError("Timeout must be positive and finite")
+    return time.monotonic() + timeout
+
+
+def _remaining(deadline: float | None) -> float | None:
+    if deadline is None:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise JobTimeoutError("Compression workflow timed out")
+    return remaining
+
+
+def _check_cancelled(cancelled: Callable[[], bool] | None) -> None:
+    if cancelled is not None and cancelled():
+        raise JobCancelledError("Compression workflow was cancelled")

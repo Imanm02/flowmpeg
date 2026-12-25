@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from flowmpeg import (
+    GraphError,
+    JobCancelledError,
+    OutputExistsError,
+    TargetSizeError,
+    shrink_to_size,
+)
+from flowmpeg.compression import _publish
+from flowmpeg.plan import Plan
+from flowmpeg.probe import MediaInfo, parse_probe_data
+from flowmpeg.runner import RunResult
+
+
+def _info(
+    duration: object = "10", *, audio: bool = True, transfer: str = "bt709"
+) -> MediaInfo:
+    return parse_probe_data(
+        {
+            "format": {"duration": duration},
+            "streams": [
+                {"index": 0, "codec_type": "video", "color_transfer": transfer},
+                *([{"index": 1, "codec_type": "audio"}] if audio else []),
+            ],
+        }
+    )
+
+
+def test_size_workflow_builds_without_reading_media() -> None:
+    workflow = shrink_to_size("missing.mov", "small.mp4", target_bytes=2_000_000)
+    budget = workflow.budget(_info())
+    assert budget.audio_bitrate == 96_000
+    assert budget.reserve_bytes == 100_000
+    assert budget.video_bitrate == 1_424_000
+    first, second = workflow.plans(budget)
+    assert "-crf" not in first.raw_argv()
+    assert "-pass 1" in first.command()
+    assert "-pass 2" in second.command()
+    assert "-b:v 1424000" in second.command()
+    assert "at most 2000000 bytes" in workflow.explain()
+
+
+@pytest.mark.parametrize("duration", [None, 0, -1, "NaN"])
+def test_size_workflow_requires_known_duration(duration: object) -> None:
+    with pytest.raises(GraphError, match="known positive duration"):
+        shrink_to_size("in.mov", "out.mp4", target_bytes=100_000).budget(
+            _info(duration)
+        )
+
+
+def test_silent_size_workflow_does_not_budget_or_map_audio() -> None:
+    workflow = shrink_to_size("in.mov", "out.mp4", target_bytes=2_000_000)
+    budget = workflow.budget(_info(audio=False))
+    assert budget.audio_bitrate == 0
+    assert "-c:a" not in workflow.plans(budget)[1].raw_argv()
+
+
+@pytest.mark.parametrize("value", [0, -1, True, 1.5])
+def test_invalid_byte_targets_are_rejected(value: int) -> None:
+    with pytest.raises(GraphError, match="Target bytes"):
+        shrink_to_size("in.mov", "out.mp4", target_bytes=value)
+
+
+def test_size_workflow_rejects_small_budget_and_hdr() -> None:
+    workflow = shrink_to_size("in.mov", "out.mp4", target_bytes=70_000)
+    with pytest.raises(GraphError, match="too small"):
+        workflow.budget(_info())
+    with pytest.raises(GraphError, match="HDR to SDR"):
+        workflow.budget(_info(transfer="smpte2084"))
+
+
+def test_size_failure_preserves_destination_and_cleans_workspace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "out.mp4"
+    target.write_bytes(b"keep")
+    monkeypatch.setattr("flowmpeg.compression.probe", lambda *a, **k: _info("2"))
+    workspaces: list[Path] = []
+
+    def run(self: Plan, **kwargs: object) -> RunResult:
+        directory = Path(str(kwargs["cwd"]))
+        workspaces.append(directory)
+        if self.outputs[0].destination == "candidate.mp4":
+            (directory / "candidate.mp4").write_bytes(b"x" * 200_001)
+        return RunResult(0, 0, "", None, ())
+
+    monkeypatch.setattr(Plan, "run", run)
+    workflow = shrink_to_size(
+        tmp_path / "in.mov", target, target_bytes=200_000, overwrite=True
+    )
+    with pytest.raises(TargetSizeError) as error:
+        workflow.run()
+    assert error.value.actual_bytes == 200_001
+    assert error.value.requested_bytes == 200_000
+    assert target.read_bytes() == b"keep"
+    assert all(not path.exists() for path in workspaces)
+
+
+def test_size_cancellation_cleans_pass_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("flowmpeg.compression.probe", lambda *a, **k: _info("2"))
+    workspaces: list[Path] = []
+
+    def run(self: Plan, **kwargs: object) -> RunResult:
+        directory = Path(str(kwargs["cwd"]))
+        workspaces.append(directory)
+        (directory / "encode-pass-0.log").write_text("pass data")
+        raise JobCancelledError("cancelled")
+
+    monkeypatch.setattr(Plan, "run", run)
+    with pytest.raises(JobCancelledError):
+        shrink_to_size(
+            tmp_path / "in.mov", tmp_path / "out.mp4", target_bytes=200_000
+        ).run()
+    assert all(not path.exists() for path in workspaces)
+    assert not (tmp_path / "out.mp4").exists()
+
+
+def test_publish_does_not_replace_an_unexpected_destination(tmp_path: Path) -> None:
+    target = tmp_path / "out.mp4"
+    target.write_bytes(b"original")
+    candidate = tmp_path / "candidate.mp4"
+    candidate.write_bytes(b"new")
+    with pytest.raises(OutputExistsError, match="already exists"):
+        _publish(candidate, target, "in.mov", False)
+    assert target.read_bytes() == b"original"
+
+
+@pytest.mark.integration
+def test_two_pass_target_size_encodes_real_media(tmp_path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required")
+    source = tmp_path / "in.mov"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=30:duration=2",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ],
+        check=True,
+        timeout=15,
+    )
+    result = shrink_to_size(source, tmp_path / "out.mp4", target_bytes=300_000).run(
+        timeout=30
+    )
+    assert 0 < result.actual_bytes <= 300_000
+    assert (tmp_path / "out.mp4").stat().st_size == result.actual_bytes
+    assert result.budget is not None and result.budget.audio_bitrate == 0
+    assert not list(tmp_path.glob(".flowmpeg-size-*"))

@@ -38,6 +38,13 @@ from flowmpeg.comparison import (
     compare_media,
     compare_media_info,
 )
+from flowmpeg.compression import (
+    CompressionResult,
+    SizeBudget,
+    TargetSizeError,
+    TargetSizeWorkflow,
+    shrink_to_size,
+)
 from flowmpeg.crop_detection import CropCandidate, CropReport, detect_crop
 from flowmpeg.demo import DemoMediaResult, generate_demo_media
 from flowmpeg.errors import (
@@ -117,6 +124,11 @@ from flowmpeg.workflows import (
 __version__ = "0.2.0a1"
 
 __all__ = [
+    "CompressionResult",
+    "SizeBudget",
+    "TargetSizeError",
+    "TargetSizeWorkflow",
+    "shrink_to_size",
     "AudioStream",
     "AudioStreamInfo",
     "ArtifactKind",

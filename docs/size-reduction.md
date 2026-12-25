@@ -387,6 +387,35 @@ Probe exact stream details:
 flowmpeg probe IMG_9357.mp4
 ```
 
+## A byte limit from Python
+
+CRF is a quality setting, not a byte limit. For an upload limit, the Python
+workflow builds two H.264 passes after probing the selected video duration:
+
+```python
+from flowmpeg import shrink_to_size
+
+job = shrink_to_size("meeting.mov", "meeting-small.mp4", target_bytes=25_000_000)
+print(job.explain())
+```
+
+Call `job.run()` to encode. The result includes `actual_bytes`, a `budget`
+with video and audio bitrates, and the published encoding result. This is a
+local-file workflow. Parent output directories must exist. It selects the
+first video and, when present, the first audio track, producing 30 FPS H.264
+and AAC. The budget reserves five percent or 64 KiB, whichever is larger,
+for container overhead. Video rate must stay at or above 32 kbit/s.
+
+If the duration is unknown, the budget is too small, or the source is tagged
+PQ or HLG HDR, the workflow stops with an explanation. Convert HDR to SDR
+explicitly first. If the measured candidate is too large, `TargetSizeError`
+reports `requested_bytes` and `actual_bytes`, and no candidate is published.
+Temporary pass logs and candidates are removed after failure or cancellation.
+`overwrite=True` permits replacement only after a successful size check;
+the old destination stays intact if encoding fails. Without overwrite,
+publication uses an exclusive hard link and may fail on a filesystem that
+does not support hard links. No fallback silently replaces an existing file.
+
 ## Pick by goal
 
 | Goal | Command |
