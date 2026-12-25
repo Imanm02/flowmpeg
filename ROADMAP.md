@@ -184,7 +184,8 @@ only a discussion or test placeholder.
   future multi-file outputs need the same contract before becoming shortcuts.
 - Native batches run one FFmpeg process at a time. They do not schedule several
   encoders in parallel. Completed final outputs remain after a later failure.
-- The browser UI is a local session. Job cards do not survive server shutdown.
+- The browser UI saves bounded local job history. Unfinished records become
+  interrupted after a restart and are never resumed automatically.
 - UI favorites stay in one browser profile. Presets can be exported to and
   imported from a local JSON file.
 - The path picker is an in-page local browser, not an operating-system file
@@ -225,7 +226,7 @@ implementation; the current limits remain part of the public contract.
   workspace, test cancellation cleanup, and report both requested and measured
   sizes. Report failure when a limit cannot be met instead of treating a CRF
   value as a size guarantee.
-- [ ] Save local UI job history across restarts. Bound stored records, redact
+- [x] Save local UI job history across restarts. Bound stored records, redact
   paths and logs with the existing rules, and make history removable. On
   startup, mark unfinished work as interrupted; do not rerun an encode or an
   installation automatically. Keep this local without a hosted service.

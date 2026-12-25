@@ -898,13 +898,13 @@ function renderJobs() {
   if (!jobs.length) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
-    empty.textContent = "No jobs in this session.";
+    empty.textContent = "No job records yet.";
     elements.jobList.append(empty);
     elements.clearJobs.disabled = true;
     return;
   }
   elements.clearJobs.disabled = !jobs.some((job) =>
-    ["succeeded", "failed", "cancelled"].includes(job.status),
+    ["succeeded", "failed", "cancelled", "interrupted"].includes(job.status),
   );
   for (const job of jobs) {
     const card = document.createElement("article");
@@ -984,7 +984,7 @@ elements.clearJobs.addEventListener("click", async () => {
   try {
     const result = await api("/api/jobs/clear", {method: "POST"});
     for (const [jobId, job] of state.jobs) {
-      if (["succeeded", "failed", "cancelled"].includes(job.status)) {
+      if (["succeeded", "failed", "cancelled", "interrupted"].includes(job.status)) {
         state.jobs.delete(jobId);
       }
     }
@@ -997,6 +997,9 @@ elements.clearJobs.addEventListener("click", async () => {
 });
 
 function jobTiming(job) {
+  if (job.status === "interrupted") {
+    return "Interrupted before this UI started; not restarted.";
+  }
   const started = job.startedAt || job.createdAt;
   const ended = job.finishedAt || Date.now() / 1000;
   const seconds = Math.max(0, ended - started);
@@ -1019,6 +1022,10 @@ function scheduleJobPoll() {
 async function loadJobs() {
   try {
     const data = await api("/api/jobs");
+    if (data.historyWarning && state.historyWarning !== data.historyWarning) {
+      state.historyWarning = data.historyWarning;
+      showToast(data.historyWarning);
+    }
     for (const job of data.jobs) {
       const previous = state.jobs.get(job.id);
       state.jobs.set(job.id, job);

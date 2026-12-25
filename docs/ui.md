@@ -183,13 +183,45 @@ card shows one of these states:
 | succeeded | The command returned exit code 0 |
 | failed | The command returned a nonzero exit code |
 | cancelled | Cancellation was requested |
+| interrupted | Saved work was unfinished when the previous server stopped; it was not restarted |
 
 Select **Cancel job** to stop a queued job or the running process tree. The
 latest command output is kept in the job card. Output storage is bounded so a
 long FFmpeg log cannot grow the browser session without limit.
 
-**Clear finished** removes completed job cards from the current UI session. It
-does not delete output files.
+**Clear finished** removes completed and interrupted job records from memory
+and saved history. It does not delete output media files.
+
+### Local history
+
+Terminal launches save job history by default. The newest 100 public snapshots
+are retained in a JSON file, capped at 4 MiB. Stored command text is limited to
+4,000 UTF-8 bytes and each saved log tail to 16,000 bytes. Credentials covered
+by the existing URL and header rules are redacted before truncation. Local
+filenames and arbitrary private text in a media tag are not automatically
+anonymized. Do not put secrets in filenames.
+
+Locations are `%LOCALAPPDATA%/Flowmpeg/ui-history.json` on Windows,
+`~/Library/Application Support/Flowmpeg/ui-history.json` on macOS, and
+`$XDG_STATE_HOME/Flowmpeg/ui-history.json` on Linux, defaulting to
+`~/.local/state/Flowmpeg/ui-history.json` when that variable is unset.
+
+```console
+flowmpeg ui --no-history
+flowmpeg ui --history-file local-jobs.json
+```
+
+`--no-history` neither reads nor writes the history file. It does not erase
+previous history. Finished output is saved when a job ends; a crash can leave
+a record without its latest log. Queued and running records are loaded as
+`interrupted`, with no executable arguments attached. There is no automatic
+resume, retry, encode, or package installation after a restart.
+
+Only one server may write a history file. A second server, corrupt file, or
+storage error produces a terminal warning and an in-page notice; jobs continue
+in memory. Existing corrupt content is left untouched. Use a different
+`--history-file` for another server. The small `.lock` file can remain after
+shutdown; its operating-system lock is released when the process exits.
 
 Closing the tab does not stop the local server. Stop it with `Ctrl+C` in the
 terminal. The server then requests cancellation for active jobs before it

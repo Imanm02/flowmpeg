@@ -7,13 +7,17 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum
+from pathlib import Path
+from typing import cast
 
 from flowmpeg.diagnostics import redact_text
 from flowmpeg.processes import popen_group_options, stop_process_tree
+from flowmpeg.ui.history import JobHistory
 
 MAX_JOB_OUTPUT = 200_000
 
@@ -47,6 +51,7 @@ class JobStatus(str, Enum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
 
 
 @dataclass(slots=True)
@@ -107,6 +112,7 @@ class JobManager:
         *,
         max_parallel: int = 1,
         runner: JobRunner | None = None,
+        history_file: Path | None = None,
     ) -> None:
         if max_parallel < 1 or max_parallel > 4:
             raise ValueError("max_parallel must be between 1 and 4")
@@ -119,6 +125,52 @@ class JobManager:
         self._futures: dict[str, Future[None]] = {}
         self._lock = threading.RLock()
         self._closed = False
+        self._history: JobHistory | None = None
+        self.history_error: str | None = None
+        if history_file is not None:
+            try:
+                self._history = JobHistory(history_file)
+                for record in self._history.load():
+                    status = JobStatus(cast(str, record["status"]))
+                    interrupted = status in {JobStatus.QUEUED, JobStatus.RUNNING}
+                    job = UiJob(
+                        cast(str, record["id"]),
+                        (),
+                        cast(str, record["display"]),
+                        status=JobStatus.INTERRUPTED if interrupted else status,
+                        created_at=cast(float, record["created_at"]),
+                        started_at=cast(float | None, record["started_at"]),
+                        finished_at=time.time()
+                        if interrupted
+                        else cast(float | None, record["finished_at"]),
+                        returncode=None
+                        if interrupted
+                        else cast(int | None, record["returncode"]),
+                        output=cast(str, record["output"]),
+                    )
+                    self._jobs[job.id] = job
+                self._persist()
+            except (OSError, ValueError, TypeError, RecursionError) as error:
+                self._history_failed(error)
+
+    def _history_failed(self, error: Exception) -> None:
+        del error
+        if self._history is not None:
+            self._history.close()
+            self._history = None
+        if self.history_error is None:
+            self.history_error = "UI history is unavailable; jobs continue in memory. Check --history-file or use --no-history."
+            warnings.warn(self.history_error, RuntimeWarning, stacklevel=2)
+
+    def _persist(self) -> None:
+        with self._lock:
+            if self._history is not None:
+                try:
+                    self._history.save(
+                        [asdict(job.snapshot()) for job in self._jobs.values()]
+                    )
+                except (OSError, ValueError, TypeError, RecursionError) as error:
+                    self._history_failed(error)
 
     def start(self, arguments: tuple[str, ...], display: str) -> UiJobSnapshot:
         """Queue one already validated Flowmpeg argument list."""
@@ -132,6 +184,7 @@ class JobManager:
                 raise RuntimeError("job manager is closed")
             job = UiJob(secrets.token_urlsafe(12), arguments, display)
             self._jobs[job.id] = job
+            self._persist()
             self._futures[job.id] = self._executor.submit(self._execute, job)
             return job.snapshot()
 
@@ -176,16 +229,17 @@ class JobManager:
                 JobStatus.SUCCEEDED,
                 JobStatus.FAILED,
                 JobStatus.CANCELLED,
+                JobStatus.INTERRUPTED,
             }:
                 return False
             job.cancel_requested = True
             if future.cancel():
                 job.status = JobStatus.CANCELLED
                 job.finished_at = time.time()
-                return True
             process = job.process
         if process is not None:
             stop_process_tree(process, 2.0)
+        self._persist()
         return True
 
     def clear_finished(self) -> int:
@@ -195,6 +249,7 @@ class JobManager:
             JobStatus.SUCCEEDED,
             JobStatus.FAILED,
             JobStatus.CANCELLED,
+            JobStatus.INTERRUPTED,
         }
         with self._lock:
             job_ids = [
@@ -203,6 +258,7 @@ class JobManager:
             for job_id in job_ids:
                 self._jobs.pop(job_id, None)
                 self._futures.pop(job_id, None)
+            self._persist()
         return len(job_ids)
 
     def close(self, *, wait: bool = True) -> None:
@@ -218,6 +274,11 @@ class JobManager:
         for job_id in active_ids:
             self.cancel(job_id)
         self._executor.shutdown(wait=wait, cancel_futures=True)
+        self._persist()
+        with self._lock:
+            if self._history is not None:
+                self._history.close()
+                self._history = None
 
     def _execute(self, job: UiJob) -> None:
         with job.lock:
@@ -227,6 +288,7 @@ class JobManager:
                 return
             job.status = JobStatus.RUNNING
             job.started_at = time.time()
+        self._persist()
         try:
             returncode = self._runner(job)
         except Exception as error:
@@ -243,6 +305,7 @@ class JobManager:
                 if returncode == 0
                 else JobStatus.FAILED
             )
+        self._persist()
 
     def _run_process(self, job: UiJob) -> int:
         process = subprocess.Popen(

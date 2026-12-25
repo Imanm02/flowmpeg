@@ -3099,6 +3099,14 @@ def _add_ui(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         help="Print the address without opening a browser",
     )
     parser.set_defaults(handler=_run_ui)
+    parser.add_argument(
+        "--history-file", help="Local JSON history file instead of the per-user default"
+    )
+    parser.add_argument(
+        "--no-history",
+        action="store_true",
+        help="Keep jobs in memory without reading or writing history",
+    )
 
 
 def _add_demo_media(
@@ -5270,7 +5278,11 @@ def _stream_counts(summary: MediaSummary) -> str:
 
 def _run_ui(args: argparse.Namespace) -> int:
     from flowmpeg.ui.config import UiAddress, UiLaunchOptions
+    from flowmpeg.ui.history import default_history_path
     from flowmpeg.ui.launcher import serve_ui
+
+    if args.no_history and args.history_file:
+        raise GraphError("Choose either --history-file or --no-history")
 
     options = UiLaunchOptions(
         address=UiAddress(
@@ -5278,6 +5290,9 @@ def _run_ui(args: argparse.Namespace) -> int:
             port=cast(int, args.port),
         ),
         open_browser=cast(bool, getattr(args, "open_browser", True)),
+        history_file=None
+        if args.no_history
+        else (args.history_file or str(default_history_path())),
     )
     serve_ui(options, sys.stdout)
     return 0

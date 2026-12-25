@@ -37,3 +37,4 @@ class UiLaunchOptions:
 
     address: UiAddress = UiAddress()
     open_browser: bool = True
+    history_file: str | None = None

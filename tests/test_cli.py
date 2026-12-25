@@ -54,6 +54,7 @@ from flowmpeg.runner import RunResult
 from flowmpeg.scenes import SceneChange, SceneReport
 from flowmpeg.silence import SilenceInterval, SilenceReport
 from flowmpeg.ui.config import UiAddress, UiLaunchOptions
+from flowmpeg.ui.history import default_history_path
 from flowmpeg.workflows import LoudnessWorkflow, LoudnessWorkflowResult
 
 
@@ -73,6 +74,7 @@ def test_ui_command_starts_the_local_application(
         UiLaunchOptions(
             address=UiAddress(port=8123),
             open_browser=False,
+            history_file=str(default_history_path()),
         )
     ]
 
@@ -89,7 +91,7 @@ def test_ui_command_opens_the_browser_by_default(
     monkeypatch.setattr("flowmpeg.ui.launcher.serve_ui", record)
 
     assert cli.main(["ui"]) == 0
-    assert launches == [UiLaunchOptions()]
+    assert launches == [UiLaunchOptions(history_file=str(default_history_path()))]
 
 
 def test_ui_help_does_not_mark_no_browser_as_default(

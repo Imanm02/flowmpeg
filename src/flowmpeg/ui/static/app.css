@@ -814,7 +814,8 @@ pre {
 }
 
 .job-card[data-status="failed"] .job-status,
-.job-card[data-status="cancelled"] .job-status {
+.job-card[data-status="cancelled"] .job-status,
+.job-card[data-status="interrupted"] .job-status {
   color: var(--danger);
   background: var(--danger-soft);
 }

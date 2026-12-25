@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from flowmpeg import __version__
 from flowmpeg.ui.assets import load_asset, render_index
@@ -40,10 +41,16 @@ class UiApplication:
     )
 
     @classmethod
-    def create(cls) -> UiApplication:
+    def create(cls, history_file: str | None = None) -> UiApplication:
         """Create an application from the installed command surface."""
 
-        return cls(schema=build_ui_schema(), session=UiSession.create())
+        return cls(
+            schema=build_ui_schema(),
+            session=UiSession.create(),
+            jobs=JobManager(
+                history_file=None if history_file is None else Path(history_file)
+            ),
+        )
 
     def close(self) -> None:
         """Cancel local jobs and release worker threads."""
@@ -103,7 +110,10 @@ class UiApplication:
             ).with_security_headers()
         if method == "GET" and path == "/api/jobs":
             return json_response(
-                {"jobs": [job_data(job) for job in self.jobs.list()]}
+                {
+                    "jobs": [job_data(job) for job in self.jobs.list()],
+                    "historyWarning": self.jobs.history_error,
+                }
             ).with_security_headers()
         if method == "GET" and path.startswith("/api/jobs/"):
             job_id = path.removeprefix("/api/jobs/")

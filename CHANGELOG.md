@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added bounded local UI history with interrupted recovery and a no-history mode
 - Bounded URL scheme matching so long diagnostic logs do not stall redaction
 - Added `hdr` terminal and UI policy selection with capability preflight
 - Added explicit static HDR preservation and HDR-to-SDR Python workflows
