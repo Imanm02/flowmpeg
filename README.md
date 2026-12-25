@@ -22,12 +22,12 @@ Flowmpeg needs Python 3.10 or newer. FFmpeg and FFprobe can be found through
 commands.
 
 ```console
-python -m pip install "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a1/flowmpeg-0.2.0a1-py3-none-any.whl"
+python -m pip install "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a2/flowmpeg-0.2.0a2-py3-none-any.whl"
 flowmpeg --version
 flowmpeg setup
 ```
 
-This installs the [0.2.0a1 alpha snapshot](https://github.com/Imanm02/flowmpeg/releases/tag/v0.2.0a1)
+This installs the [0.2.0a2 alpha snapshot](https://github.com/Imanm02/flowmpeg/releases/tag/v0.2.0a2)
 without requiring Git. For the current development checkout, use
 `python -m pip install "git+https://github.com/Imanm02/flowmpeg.git"`.
 
@@ -120,6 +120,9 @@ flowmpeg hevc input.mov --crf 28 -o archive.mp4
 flowmpeg av1 input.mov --crf 35 --speed 8 -o delivery-av1.webm
 flowmpeg shrink IMG_9357.MOV --max-height 720 --fps 30 --crf 28 -o IMG_9357.mp4
 flowmpeg shrink-batch "recordings/*.MOV" -o small-recordings
+flowmpeg fit-size meeting.mov --target-mb 25 -o meeting-upload.mp4
+flowmpeg hdr phone.mov --policy preserve -o phone-hdr-small.mp4
+flowmpeg hdr phone.mov --policy sdr --crf 24 -o phone-sdr-small.mp4
 flowmpeg batch "recordings/*.mov" --name-suffix=-web -o converted
 flowmpeg frames input.mp4 --fps 2 --max-frames 20 -o review-frames
 flowmpeg hls input.mp4 --segment-duration 4 -o delivery-hls

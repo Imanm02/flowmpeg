@@ -122,7 +122,7 @@ from flowmpeg.workflows import (
     normalize_loudness_two_pass,
 )
 
-__version__ = "0.2.0a1"
+__version__ = "0.2.0a2"
 
 __all__ = [
     "HdrPolicy",

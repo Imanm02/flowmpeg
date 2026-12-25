@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0a2
 
 - Added fresh-wheel installation checks to the Windows, macOS, and Linux CI jobs
 - Report compression workspace failures with typed errors and validate timeouts

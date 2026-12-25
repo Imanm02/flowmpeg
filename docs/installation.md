@@ -284,14 +284,14 @@ Both entry points run the same interface. A normal package reinstall can
 repair a stale launcher:
 
 ```console
-python -m pip install --force-reinstall --no-deps "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a1/flowmpeg-0.2.0a1-py3-none-any.whl"
+python -m pip install --force-reinstall --no-deps "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a2/flowmpeg-0.2.0a2-py3-none-any.whl"
 ```
 
 If the pip-generated launcher remains blocked and uv is already installed,
 try its installer with the same Python interpreter:
 
 ```console
-uv pip install --python python --reinstall --no-deps "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a1/flowmpeg-0.2.0a1-py3-none-any.whl"
+uv pip install --python python --reinstall --no-deps "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a2/flowmpeg-0.2.0a2-py3-none-any.whl"
 ```
 
 If a device policy still blocks the launcher or Python itself, ask the device
@@ -301,12 +301,10 @@ policy. The module form also works when the Scripts directory is missing from
 
 ### Install user terminal commands
 
-The development checkout includes a script-based command for machines where
-the generated `.exe` is repeatedly blocked. Install the current source version
-first if your installed release does not include this helper:
+The 0.2.0a2 release includes a script-based command for machines where the
+generated `.exe` is repeatedly blocked. After installing that release, run:
 
 ```console
-python -m pip install "git+https://github.com/Imanm02/flowmpeg.git"
 python -m flowmpeg.windows_command install
 ```
 
