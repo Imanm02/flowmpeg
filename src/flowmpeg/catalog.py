@@ -147,6 +147,13 @@ _BASE_COMMAND_CATALOG = (
         capability_group="size-video",
     ),
     CommandSpec(
+        "shrink-to-size",
+        "video",
+        "Encode under a checked byte limit",
+        ("fit-size",),
+        capability_group="web-video",
+    ),
+    CommandSpec(
         "reframe",
         "video",
         "Fill a fixed video frame",
@@ -860,6 +867,14 @@ def _requirements(*names: str) -> tuple[str, ...]:
 
 
 _COMMAND_REQUIREMENTS = {
+    "shrink-to-size": _requirements(
+        "encoder:aac",
+        "encoder:libx264",
+        "filter:scale",
+        "filter:fps",
+        "muxer:mp4",
+        "muxer:null",
+    ),
     "transcode": _MP4,
     "batch-transcode": _MP4,
     "batch-shrink": _requirements(

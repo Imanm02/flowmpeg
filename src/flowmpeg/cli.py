@@ -38,6 +38,7 @@ from flowmpeg.batch import BatchJob, BatchResult, run_batch
 from flowmpeg.black import BlackReport, detect_black
 from flowmpeg.catalog import CATEGORIES, COMMAND_CATALOG, TAGS, command_spec
 from flowmpeg.comparison import MediaComparison, MediaSummary, compare_media
+from flowmpeg.compression import shrink_to_size
 from flowmpeg.crop_detection import CropReport, detect_crop
 from flowmpeg.demo import generate_demo_media
 from flowmpeg.diagnostics import display_argv, redact_text
@@ -130,6 +131,9 @@ _BASE_EXAMPLES = (
     _Example(
         "video",
         "flowmpeg shrink IMG_9357.MOV --max-height 720 --fps 30 -o IMG_9357.mp4",
+    ),
+    _Example(
+        "video", "flowmpeg fit-size meeting.mov --target-mb 25 -o meeting-small.mp4"
     ),
     _Example("video", "flowmpeg hls recording.mov -o hls-delivery"),
     _Example("video", "flowmpeg dash recording.mov -o dash-delivery"),
@@ -613,6 +617,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_reverse(commands)
     _add_compress_video(commands)
     _add_shrink_video(commands)
+    _add_target_size(commands)
     _add_reframe(commands)
     _add_social_video(commands)
     _add_frame_rate(commands)
@@ -1930,6 +1935,34 @@ def _add_compress_video(
     _output(parser)
 
 
+def _add_target_size(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    parser = commands.add_parser(
+        "shrink-to-size",
+        aliases=["fit-size"],
+        help="Encode H.264 under a measured byte limit.",
+        allow_abbrev=False,
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("source", help="Local input media path")
+    parser.add_argument(
+        "--target-mb",
+        type=_positive_float,
+        required=True,
+        help="File limit in decimal megabytes (1000000 bytes)",
+    )
+    parser.add_argument("--max-height", type=_positive_int, default=720)
+    parser.add_argument("--fps", type=_positive_int, default=30)
+    parser.add_argument("--audio-kbps", type=_positive_int, default=96)
+    _audio_toggle(parser)
+    _output(parser)
+    parser.add_argument(
+        "--json", action="store_true", help="Print measured size and bitrate budget"
+    )
+    parser.set_defaults(handler=_run_target_size)
+
+
 def _add_shrink_video(
     commands: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
@@ -3161,6 +3194,64 @@ def _run_media(args: argparse.Namespace) -> int:
             progress_printer.close()
     destinations = ", ".join(redact_text(destination) for destination in result.outputs)
     print(f"Finished in {result.elapsed:.2f}s: {destinations}")
+    return 0
+
+
+def _run_target_size(args: argparse.Namespace) -> int:
+    target_mb = cast(float, args.target_mb)
+    if target_mb > (2**63 - 1) / 1_000_000:
+        raise GraphError("Target MB exceeds the supported byte limit")
+    workflow = shrink_to_size(
+        args.source,
+        args.output,
+        target_bytes=int(target_mb * 1_000_000),
+        max_height=args.max_height,
+        fps=args.fps,
+        audio_kbps=args.audio_kbps,
+        include_audio=args.include_audio,
+        overwrite=args.overwrite,
+    )
+    if args.explain or args.dry_run:
+        print(workflow.explain(args.ffmpeg))
+    if args.dry_run:
+        return 0
+    progress = _ProgressPrinter(sys.stderr) if args.progress else None
+    try:
+        result = workflow.run(
+            ffmpeg=args.ffmpeg,
+            ffprobe=args.ffprobe,
+            probe_timeout=args.probe_timeout,
+            timeout=args.timeout,
+            on_progress=progress,
+        )
+    finally:
+        if progress is not None:
+            progress.close()
+    if args.json:
+        print(
+            json.dumps(
+                _redact_json(
+                    {
+                        "schema_version": 1,
+                        "actual_bytes": result.actual_bytes,
+                        "budget": None
+                        if result.budget is None
+                        else asdict(result.budget),
+                        "encoding": {
+                            "returncode": result.encoding.returncode,
+                            "elapsed": result.encoding.elapsed,
+                            "outputs": result.encoding.outputs,
+                        },
+                    }
+                ),
+                indent=2,
+                sort_keys=True,
+            )
+        )
+    else:
+        print(
+            f"Created {result.actual_bytes} bytes (limit {workflow.target_bytes}): {redact_text(args.output)}"
+        )
     return 0
 
 

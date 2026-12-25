@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `fit-size` terminal and UI controls with decimal MB limits and JSON reports
 - Added a staged two-pass Python workflow with a measured output byte limit
 - Exclude nested batch output folders from directory and wildcard discovery
 - Added colour signalling and rotation to Python, JSON, and terminal probe reports

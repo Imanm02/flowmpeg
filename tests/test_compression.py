@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,10 +14,12 @@ from flowmpeg import (
     TargetSizeError,
     shrink_to_size,
 )
+from flowmpeg.cli import main
 from flowmpeg.compression import _publish
 from flowmpeg.plan import Plan
 from flowmpeg.probe import MediaInfo, parse_probe_data
 from flowmpeg.runner import RunResult
+from flowmpeg.ui.schema_builder import build_ui_schema
 
 
 def _info(
@@ -45,6 +48,39 @@ def test_size_workflow_builds_without_reading_media() -> None:
     assert "-pass 2" in second.command()
     assert "-b:v 1424000" in second.command()
     assert "at most 2000000 bytes" in workflow.explain()
+
+
+def test_target_size_terminal_dry_run_reads_no_files(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        main(
+            [
+                "fit-size",
+                "missing.mov",
+                "--target-mb",
+                "25",
+                "-o",
+                "small.mp4",
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+    assert "25000000 bytes" in capsys.readouterr().out
+    command = build_ui_schema().command("shrink-to-size")
+    assert command is not None
+    assert any(field.name == "target_mb" and field.required for field in command.fields)
+
+
+def test_target_size_terminal_rejects_overflow(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        main(["fit-size", "missing.mov", "--target-mb", "1e100", "-o", "small.mp4"])
+        == 2
+    )
+    assert "byte limit" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("duration", [None, 0, -1, "NaN"])
@@ -136,7 +172,9 @@ def test_publish_does_not_replace_an_unexpected_destination(tmp_path: Path) -> N
 
 
 @pytest.mark.integration
-def test_two_pass_target_size_encodes_real_media(tmp_path: Path) -> None:
+def test_two_pass_target_size_encodes_real_media(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         pytest.skip("FFmpeg is required")
@@ -164,3 +202,20 @@ def test_two_pass_target_size_encodes_real_media(tmp_path: Path) -> None:
     assert (tmp_path / "out.mp4").stat().st_size == result.actual_bytes
     assert result.budget is not None and result.budget.audio_bitrate == 0
     assert not list(tmp_path.glob(".flowmpeg-size-*"))
+    assert (
+        main(
+            [
+                "fit-size",
+                str(source),
+                "--target-mb",
+                "0.3",
+                "-o",
+                str(tmp_path / "cli.mp4"),
+                "--json",
+                "--no-progress",
+            ]
+        )
+        == 0
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert 0 < report["actual_bytes"] <= report["budget"]["target_bytes"] == 300_000

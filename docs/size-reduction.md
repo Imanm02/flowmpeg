@@ -387,6 +387,25 @@ Probe exact stream details:
 flowmpeg probe IMG_9357.mp4
 ```
 
+## A ready command for upload limits
+
+For a 25 MB upload limit, this command performs two H.264 passes and checks the
+actual file size before publishing it:
+
+```console
+flowmpeg fit-size meeting.mov --target-mb 25 -o meeting-small.mp4
+flowmpeg fit-size meeting.mov --target-mb 25 -o meeting-small.mp4 --dry-run
+flowmpeg fit-size lecture.mov --target-mb 100 --max-height 1080 --audio-kbps 128 -o lecture-upload.mp4 --json
+flowmpeg fit-size silent.mov --target-mb 10 --no-audio -o silent-upload.mp4
+```
+
+`--target-mb` uses decimal MB: 25 means 25,000,000 bytes, not 25 MiB. For a
+strict platform cap, leave a little margin, such as `--target-mb 24` for a
+25 MB upload. The UI includes the same form under video tasks. JSON reports
+`actual_bytes` and the allocated `budget`. A size limit does not guarantee
+acceptable visual quality, so check the result before sending it. This does
+not preserve HDR; tagged PQ and HLG inputs are rejected before either pass.
+
 ## A byte limit from Python
 
 CRF is a quality setting, not a byte limit. For an upload limit, the Python

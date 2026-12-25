@@ -220,7 +220,7 @@ implementation; the current limits remain part of the public contract.
   filters and encoders, and test PQ and HLG with real encodes. State which
   static metadata is retained and reject unsupported dynamic metadata choices.
   Missing colour tags must not silently select an assumed conversion.
-- [ ] Add target-file-size encoding. Budget audio, video, and container
+- [x] Add target-file-size encoding. Budget audio, video, and container
   overhead from a known duration. Keep pass logs in an owned temporary
   workspace, test cancellation cleanup, and report both requested and measured
   sizes. Report failure when a limit cannot be met instead of treating a CRF
