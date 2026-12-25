@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added fresh-wheel installation checks to the Windows, macOS, and Linux CI jobs
 - Report compression workspace failures with typed errors and validate timeouts
 - Added bounded local UI history with interrupted recovery and a no-history mode
 - Bounded URL scheme matching so long diagnostic logs do not stall redaction

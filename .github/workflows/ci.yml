@@ -75,6 +75,10 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv run --frozen flowmpeg --version
       - run: uv run --frozen python -m pytest -m "not integration"
+      - if: matrix.python-version == '3.14'
+        run: uv build --wheel --out-dir dist
+      - if: matrix.python-version == '3.14'
+        run: python scripts/check_wheel.py
 
   integration-tests:
     name: FFmpeg integration tests

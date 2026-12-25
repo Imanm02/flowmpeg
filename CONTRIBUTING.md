@@ -47,6 +47,16 @@ CI checks pushes to `main` and pull requests. A dependency pull request runs
 one CI matrix instead of separate push and pull-request matrices. The jobs
 use standard GitHub-hosted runners in this public repository.
 
+The Python 3.14 matrix jobs also build a wheel and run
+`python scripts/check_wheel.py` on Windows, macOS, and Linux. The check creates
+a fresh environment, installs only the local wheel without dependency
+downloads, and verifies the console command, module entry point, compression
+APIs, Windows command helper, and packaged UI assets. It runs outside the
+checkout with Python isolation enabled so an editable install cannot hide a
+missing wheel file. Pass an explicit wheel path when a local `dist` contains
+several wheels. `--module-only` skips unsigned console launchers on a computer
+whose application policy blocks them; CI runs the console check too.
+
 - Add exact argv assertions for compiler behavior.
 - Generate short media fixtures with `lavfi` when possible.
 - Keep new public objects immutable unless process state requires mutation.
