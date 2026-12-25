@@ -8,7 +8,7 @@ import shlex
 import subprocess
 from collections.abc import Iterable
 
-_url_user_info = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)([^/@\s]+@)")
+_url_user_info = re.compile(r"(?i)([a-z][a-z0-9+.-]{0,63}://)([^/@\s]+@)")
 _header_secret = re.compile(
     r"(?im)^(authorization|cookie|proxy-authorization|x-api-key)(\s*:\s*).+$"
 )

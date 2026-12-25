@@ -11,6 +11,7 @@ from flowmpeg import (
     output,
 )
 from flowmpeg.compiler import serialize_filter_value
+from flowmpeg.diagnostics import redact_text
 from flowmpeg.model import FilterValue, expr
 
 
@@ -155,6 +156,18 @@ def test_display_redacts_url_credentials_and_headers() -> None:
 
     assert "REDACT_ME" not in command
     assert "<redacted>" in command
+
+    plain = "x" * 50_000
+    assert redact_text(plain) == plain
+    assert (
+        redact_text(plain + " https://example-user:private@example.com/file")
+        == plain + " https://<redacted>@example.com/file"
+    )
+    scheme = "a" * 200
+    assert (
+        redact_text(f"{scheme}://example-user:private@example.com/file")
+        == f"{scheme}://<redacted>@example.com/file"
+    )
 
 
 @pytest.mark.parametrize(

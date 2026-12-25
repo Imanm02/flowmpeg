@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bounded URL scheme matching so long diagnostic logs do not stall redaction
 - Added `hdr` terminal and UI policy selection with capability preflight
 - Added explicit static HDR preservation and HDR-to-SDR Python workflows
 - Added `fit-size` terminal and UI controls with decimal MB limits and JSON reports
