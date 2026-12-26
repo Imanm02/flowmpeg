@@ -264,7 +264,7 @@ Confirmed bugs from the next review pass:
 - [x] Reject Windows rooted and drive-relative paths in temporary workspaces.
 - [x] Check cancellation before and between automatic audio probes.
 - [x] Prevent UI field values from becoming CLI options that bypass confirmation.
-- [ ] Compare quality inputs after known quarter-turn autorotation instead of
+- [x] Compare quality inputs after known quarter-turn autorotation instead of
   rejecting matching decoded frames based on stored dimensions alone.
 
 Useful next work, separate from those bugs:

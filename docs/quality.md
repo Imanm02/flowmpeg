@@ -7,6 +7,20 @@ diagnostic text.
 
 ## Measure both metrics
 
+Preflight uses the decoded dimensions after known quarter-turn autorotation.
+A 64 by 48 master tagged with a 90 degree rotation can therefore be compared
+with its physically upright 48 by 64 candidate when frames and timing match.
+The report shows 48 by 64, not the master's stored dimensions:
+
+```console
+flowmpeg quality phone-rotated.mov phone-upright.mkv --duration 5 --json
+```
+
+This does not resize either input or make differently framed pictures match.
+Unknown rotation retains the stored grid. Explicit arbitrary-angle rotation
+must be normalized first; non-square-pixel alignment and compared-frame-span
+reporting are still separate roadmap work.
+
 ```console
 flowmpeg quality reference.mov candidate.mp4
 ```

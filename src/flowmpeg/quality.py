@@ -232,19 +232,38 @@ def _matching_dimensions(
     reference: VideoStreamInfo,
     candidate: VideoStreamInfo,
 ) -> tuple[int, int]:
-    assert reference.width is not None
-    assert reference.height is not None
-    assert candidate.width is not None
-    assert candidate.height is not None
-    expected = (reference.width, reference.height)
-    actual = (candidate.width, candidate.height)
+    expected = _autorotated_dimensions(reference)
+    actual = _autorotated_dimensions(candidate)
     if actual != expected:
         raise GraphError(
-            "Quality inputs must have matching dimensions: "
+            "Quality inputs must have matching dimensions after autorotation: "
             f"reference is {expected[0]}x{expected[1]}, "
             f"candidate is {actual[0]}x{actual[1]}"
         )
     return expected
+
+
+def _autorotated_dimensions(video: VideoStreamInfo) -> tuple[int, int]:
+    assert video.width is not None
+    assert video.height is not None
+    rotation = video.rotation
+    if rotation is None:
+        return video.width, video.height
+    if (
+        isinstance(rotation, bool)
+        or not isinstance(rotation, int | float)
+        or (isinstance(rotation, float) and not math.isfinite(rotation))
+    ):
+        raise GraphError("Quality preflight requires finite quarter-turn rotation")
+    angle = rotation % 360
+    if angle not in {0, 90, 180, 270}:
+        raise GraphError(
+            "Quality preflight supports quarter-turn rotation only; "
+            "normalize arbitrary rotations before measuring quality"
+        )
+    if angle in {90, 270}:
+        return video.height, video.width
+    return video.width, video.height
 
 
 def _metric_argv(

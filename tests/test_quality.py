@@ -4,14 +4,13 @@ import math
 import shutil
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from flowmpeg import quality
 from flowmpeg.errors import BinaryNotFoundError, ExecutionError, GraphError
-from flowmpeg.probe import MediaInfo
+from flowmpeg.probe import MediaInfo, VideoStreamInfo, probe
 from flowmpeg.quality import measure_quality
 
 _PSNR = (
@@ -25,9 +24,21 @@ _SSIM = (
 _VMAF = "[Parsed_libvmaf_0] VMAF score: 98.714706\n"
 
 
-def _info(width: int = 1920, height: int = 1080) -> MediaInfo:
-    video = SimpleNamespace(width=width, height=height)
-    return cast(MediaInfo, SimpleNamespace(video_streams=(video,)))
+def _info(
+    width: int = 1920, height: int = 1080, rotation: float | None = None
+) -> MediaInfo:
+    video = VideoStreamInfo(
+        index=0,
+        codec_type="video",
+        codec_name="h264",
+        codec_long_name=None,
+        duration=None,
+        time_base=None,
+        width=width,
+        height=height,
+        rotation=rotation,
+    )
+    return MediaInfo(format=None, streams=(video,))
 
 
 def test_quality_measurement_returns_both_metrics(
@@ -152,6 +163,57 @@ def test_quality_rejects_mismatched_dimensions(
         measure_quality("reference.mp4", "candidate.mp4")
 
 
+@pytest.mark.parametrize("angle", [0, 90, 180, 270, -90, -180, 450])
+def test_quality_reports_the_autorotated_pixel_grid(
+    monkeypatch: pytest.MonkeyPatch,
+    angle: float,
+) -> None:
+    dimensions = (1080, 1920) if angle % 360 in {90, 270} else (1920, 1080)
+    values = iter((_info(rotation=angle), _info(*dimensions)))
+    monkeypatch.setattr(quality, "probe", lambda *args, **kwargs: next(values))
+    monkeypatch.setattr(
+        quality, "run_ffmpeg_analysis", lambda *args, **kwargs: (_SSIM, 0)
+    )
+
+    report = measure_quality("phone.mov", "upright.mkv", metric="ssim")
+    assert (report.width, report.height) == dimensions
+
+
+@pytest.mark.parametrize("rotated_reference", [True, False])
+def test_quality_rejects_equal_stored_dimensions_with_different_decoded_grids(
+    monkeypatch: pytest.MonkeyPatch,
+    rotated_reference: bool,
+) -> None:
+    values = (_info(rotation=90), _info())
+    ordered = iter(values if rotated_reference else tuple(reversed(values)))
+    monkeypatch.setattr(quality, "probe", lambda *args, **kwargs: next(ordered))
+    monkeypatch.setattr(
+        quality,
+        "run_ffmpeg_analysis",
+        lambda *args, **kwargs: pytest.fail("Pixel grids must match before analysis"),
+    )
+
+    with pytest.raises(GraphError, match="matching dimensions after autorotation"):
+        measure_quality("phone.mov", "other.mp4")
+
+
+@pytest.mark.parametrize("angle", [12.5, 45, 89.999, math.inf, math.nan])
+def test_quality_requires_normalizing_arbitrary_or_nonfinite_rotation(
+    monkeypatch: pytest.MonkeyPatch,
+    angle: float,
+) -> None:
+    values = iter((_info(rotation=angle), _info()))
+    monkeypatch.setattr(quality, "probe", lambda *args, **kwargs: next(values))
+    monkeypatch.setattr(
+        quality,
+        "run_ffmpeg_analysis",
+        lambda *args, **kwargs: pytest.fail("Unsupported rotation must stop preflight"),
+    )
+
+    with pytest.raises(GraphError, match="quarter-turn rotation"):
+        measure_quality("phone.mov", "other.mp4")
+
+
 def test_quality_rejects_missing_video_track(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -269,6 +331,112 @@ def test_quality_measurement_runs_on_generated_video(tmp_path: Path) -> None:
     assert 10 < report.psnr.average_db < math.inf
     assert report.ssim is not None
     assert 0 < report.ssim.all < 1
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("angle", [90, 180, 270])
+def test_quality_matches_rotated_phone_master_to_upright_lossless_candidate(
+    tmp_path: Path,
+    angle: int,
+) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if ffmpeg is None or ffprobe is None:
+        pytest.skip("FFmpeg and FFprobe are required")
+    base = tmp_path / "base.mp4"
+    reference = tmp_path / "phone.mov"
+    candidate = tmp_path / "upright.mkv"
+
+    def encode(*arguments: str) -> None:
+        subprocess.run(
+            (ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", *arguments),
+            check=True,
+            capture_output=True,
+            timeout=15,
+        )
+
+    encode(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=96x64:rate=10:duration=0.5",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "0",
+        "-preset",
+        "ultrafast",
+        str(base),
+    )
+    help_text = subprocess.run(
+        (ffmpeg, "-h", "full"), check=True, capture_output=True, timeout=10
+    ).stdout
+    if b"-display_rotation" in help_text:
+        encode(
+            "-display_rotation",
+            str(angle),
+            "-i",
+            str(base),
+            "-c",
+            "copy",
+            str(reference),
+        )
+    else:
+        encode(
+            "-i",
+            str(base),
+            "-c",
+            "copy",
+            "-metadata:s:v:0",
+            f"rotate={angle}",
+            str(reference),
+        )
+    encode("-i", str(reference), "-map", "0:v:0", "-an", "-c:v", "ffv1", str(candidate))
+
+    def decoded_hashes(path: Path) -> tuple[str, ...]:
+        result = subprocess.run(
+            (
+                ffmpeg,
+                "-v",
+                "error",
+                "-i",
+                str(path),
+                "-map",
+                "0:v:0",
+                "-an",
+                "-pix_fmt",
+                "yuv420p",
+                "-f",
+                "framemd5",
+                "-",
+            ),
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return tuple(
+            line.rsplit(",", 1)[-1].strip()
+            for line in result.stdout.splitlines()
+            if line and not line.startswith("#")
+        )
+
+    reference_video = probe(reference, ffprobe=ffprobe).video_streams[0]
+    candidate_video = probe(candidate, ffprobe=ffprobe).video_streams[0]
+    expected = (64, 96) if angle in {90, 270} else (96, 64)
+    assert reference_video.rotation is not None
+    assert candidate_video.rotation in {None, 0}
+    assert (candidate_video.width, candidate_video.height) == expected
+    hashes = decoded_hashes(reference)
+    assert len(hashes) == 5
+    assert decoded_hashes(candidate) == hashes
+
+    report = measure_quality(
+        reference, candidate, ffmpeg=ffmpeg, ffprobe=ffprobe, timeout=15
+    )
+    assert (report.width, report.height) == expected
+    assert report.psnr is not None and math.isinf(report.psnr.average_db)
+    assert report.ssim is not None and report.ssim.all == pytest.approx(1)
 
 
 @pytest.mark.integration
