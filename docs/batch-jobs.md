@@ -63,6 +63,13 @@ Python callers can load the same validated plans with
 
 ## Convert folders
 
+Python integrations can use `BatchWorkspace` for owned temporary files. Its
+root stays absolute even if Python's working directory changes later. Paths
+must be portable relative paths: parent traversal, Windows drive-relative or
+rooted forms, and existing links that leave the workspace are rejected before
+parent directories are created. This is a filesystem preflight check, not a
+lock against another process changing paths after validation.
+
 I wrote the native batch command for the common case where a directory of
 local videos needs the same web MP4 conversion. It works the same way in CMD,
 PowerShell, and Bash because Flowmpeg performs file discovery itself.

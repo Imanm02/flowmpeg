@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import cast
 
 import pytest
@@ -223,6 +223,80 @@ def test_workspace_rejects_parent_escape(tmp_path: Path, value: str) -> None:
         pytest.raises(ValueError, match="stay under"),
     ):
         workspace.path(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        r"C:\outside.bin",
+        r"C:outside.bin",
+        r"D:outside.bin",
+        r"\outside.bin",
+        "/outside.bin",
+        r"\\server\share\outside.bin",
+        r"\\?\C:\outside.bin",
+        r"stage\..\..\outside.bin",
+    ],
+)
+def test_workspace_rejects_windows_anchors_on_every_platform(
+    tmp_path: Path,
+    value: str,
+) -> None:
+    with BatchWorkspace(tmp_path) as workspace:
+        with pytest.raises(ValueError, match="stay under"):
+            workspace.path(value)
+        with pytest.raises(ValueError, match="stay under"):
+            workspace.path(PureWindowsPath(value))
+
+
+def test_workspace_keeps_its_absolute_root_after_cwd_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parent = tmp_path / "workspaces"
+    elsewhere = tmp_path / "elsewhere"
+    parent.mkdir()
+    elsewhere.mkdir()
+    monkeypatch.chdir(tmp_path)
+    workspace = BatchWorkspace("workspaces")
+    root = workspace.root
+    assert root.is_absolute()
+    monkeypatch.chdir(elsewhere)
+
+    try:
+        allocated = workspace.allocate("stage/intermediate.bin")
+        allocated.write_bytes(b"owned temporary data")
+        assert allocated.is_relative_to(root)
+        assert allocated.read_bytes() == b"owned temporary data"
+    finally:
+        workspace.cleanup()
+
+    assert not root.exists()
+    assert not (elsewhere / "workspaces").exists()
+
+
+def test_workspace_rejects_an_existing_link_that_leaves_its_root(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "keep.bin"
+    sentinel.write_bytes(b"outside fixture")
+    with BatchWorkspace(tmp_path) as workspace:
+        link = workspace.root / "linked"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("Creating directory symlinks is not permitted")
+
+        with pytest.raises(ValueError, match="stay under"):
+            workspace.path("linked/keep.bin")
+        with pytest.raises(ValueError, match="stay under"):
+            workspace.allocate("linked/new-directory/partial.bin")
+        assert sentinel.read_bytes() == b"outside fixture"
+        assert not (outside / "new-directory").exists()
+
+    assert sentinel.read_bytes() == b"outside fixture"
 
 
 def test_workspace_rejects_use_after_cleanup(tmp_path: Path) -> None:

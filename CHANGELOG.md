@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep temporary workspace paths contained across Windows anchors and cwd changes
 - Keep subtitle insertion and metadata cleanup working on silent video
 - Refuse corrupt artifact markers before replacing a directory or starting FFmpeg
 - Honor compression progress estimates and share the HDR preflight deadline

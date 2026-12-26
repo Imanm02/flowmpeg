@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass
-from pathlib import Path, PurePath
+from pathlib import Path, PurePath, PureWindowsPath
 from typing import Literal, TypeAlias
 
 from flowmpeg.diagnostics import redact_text
@@ -109,12 +109,12 @@ class BatchWorkspace:
     """A temporary directory removed when its context exits."""
 
     def __init__(self, parent: Pathish | None = None) -> None:
-        directory = None if parent is None else os.fspath(parent)
+        directory = None if parent is None else str(Path(parent).resolve())
         self._temporary = tempfile.TemporaryDirectory(
             prefix="flowmpeg-batch-",
             dir=directory,
         )
-        self._root = Path(self._temporary.name)
+        self._root = Path(self._temporary.name).resolve()
         self._closed = False
 
     @property
@@ -129,9 +129,25 @@ class BatchWorkspace:
 
         self._require_open()
         value = PurePath(os.fspath(relative))
-        if value.is_absolute() or not value.parts or ".." in value.parts:
+        windows_value = PureWindowsPath(os.fspath(relative))
+        if (
+            value.anchor
+            or windows_value.anchor
+            or not value.parts
+            or ".." in value.parts
+            or ".." in windows_value.parts
+        ):
             raise ValueError("Workspace paths must stay under the workspace root")
-        return self._root.joinpath(*value.parts)
+        target = self._root.joinpath(*value.parts)
+        try:
+            contained = target.resolve().is_relative_to(self._root)
+        except (OSError, RuntimeError) as error:
+            raise ValueError(
+                "Workspace paths must stay under the workspace root"
+            ) from error
+        if not contained:
+            raise ValueError("Workspace paths must stay under the workspace root")
+        return target
 
     def allocate(self, relative: Pathish) -> Path:
         """Return a contained path after creating its parent directory."""
