@@ -2237,6 +2237,7 @@ def add_subtitles(
 ) -> Plan:
     """Add one selectable text subtitle track to an MP4."""
 
+    include_audio = _require_boolean("include_audio", include_audio)
     if not re.fullmatch(r"[a-z]{3}", language):
         raise GraphError("Subtitle language must be a three-letter lowercase code")
     if preset != "web":
@@ -2246,7 +2247,7 @@ def add_subtitles(
     source_input = input(source)
     streams: list[Stream] = [source_input.video()]
     if include_audio:
-        streams.append(source_input.audio())
+        streams.append(source_input.audio(optional=True))
     streams.append(input(subtitle_source).subtitle())
     args = (*_web_args(has_audio=include_audio), "-c:s", "mov_text")
     args += ("-metadata:s:s:0", f"language={language}")
@@ -2439,7 +2440,7 @@ def strip_metadata(
     source_input = input(source)
     streams: list[Stream] = [source_input.video()]
     if include_audio:
-        streams.append(source_input.audio())
+        streams.append(source_input.audio(optional=True))
     if include_subtitles:
         streams.append(source_input.subtitle())
     plan = output(

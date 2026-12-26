@@ -1109,6 +1109,13 @@ def test_subtitle_shortcuts_map_selected_streams() -> None:
     assert extracted.raw_argv()[6:8] == ("-map", "0:s:1")
     assert extracted.raw_argv()[-3:-1] == ("-c:s", "webvtt")
     assert "1:s:0" in added.raw_argv()
+    assert "0:a:0?" in added.raw_argv()
+    assert (
+        "0:a:0?"
+        not in shortcuts.add_subtitles(
+            "movie.mp4", "captions.srt", "silent-captioned.mp4", include_audio=False
+        ).raw_argv()
+    )
     assert added.raw_argv()[
         added.raw_argv().index("-c:s") : added.raw_argv().index("-c:s") + 2
     ] == ("-c:s", "mov_text")
@@ -1186,6 +1193,7 @@ def test_metadata_shortcuts_copy_selected_streams() -> None:
         "-c",
         "copy",
     )
+    assert "0:a:0?" in stripped.raw_argv()
     assert ("-metadata", "title=Episode 1") in tuple(
         zip(tagged.raw_argv(), tagged.raw_argv()[1:], strict=False)
     )
@@ -1439,6 +1447,9 @@ def test_shortcuts_accept_path_objects_and_overwrite() -> None:
             "captions.srt",
             "out.mp4",
             language="english",
+        ),
+        lambda: shortcuts.add_subtitles(
+            "in.mp4", "captions.srt", "out.mp4", include_audio=cast(bool, "yes")
         ),
         lambda: shortcuts.burn_subtitles(
             "in.mp4",
@@ -2310,6 +2321,68 @@ def test_new_audio_shortcuts_run(
         abs=0.03,
     )
     assert probe(crossfaded).duration == pytest.approx(0.35, abs=0.1)
+
+
+@pytest.mark.integration
+def test_subtitle_and_metadata_shortcuts_accept_silent_video(tmp_path: Path) -> None:
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    if ffmpeg is None or ffprobe is None:
+        pytest.skip("FFmpeg and FFprobe are required")
+    source, captions = tmp_path / "silent.mp4", tmp_path / "captions.srt"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x48:duration=0.6",
+            "-c:v",
+            "mpeg4",
+            "-metadata",
+            "title=Example clip",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    captions.write_text(
+        "1\n00:00:00,000 --> 00:00:00,500\nExample caption\n", encoding="utf-8"
+    )
+    captioned, cleaned, cleaned_captions = (
+        tmp_path / name
+        for name in ("captioned.mp4", "clean.mp4", "clean-captioned.mp4")
+    )
+    shortcuts.add_subtitles(source, captions, captioned).run(ffmpeg=ffmpeg, timeout=10)
+    info = probe(captioned, ffprobe=ffprobe, timeout=10)
+    assert len(info.video_streams) == 1 and not info.audio_streams
+    assert len(info.subtitle_streams) == 1
+    assert info.subtitle_streams[0].codec_name == "mov_text"
+    shortcuts.strip_metadata(source, cleaned).run(ffmpeg=ffmpeg, timeout=10)
+    original = probe(source, ffprobe=ffprobe, timeout=10)
+    clean_info = probe(cleaned, ffprobe=ffprobe, timeout=10)
+    assert len(clean_info.video_streams) == 1 and not clean_info.audio_streams
+    assert (
+        clean_info.video_streams[0].codec_name == original.video_streams[0].codec_name
+    )
+    assert (clean_info.video_streams[0].width, clean_info.video_streams[0].height) == (
+        64,
+        48,
+    )
+    assert (
+        original.format is not None
+        and dict(original.format.tags)["title"] == "Example clip"
+    )
+    assert clean_info.format is not None and "title" not in dict(clean_info.format.tags)
+    shortcuts.strip_metadata(captioned, cleaned_captions, include_subtitles=True).run(
+        ffmpeg=ffmpeg, timeout=10
+    )
+    kept = probe(cleaned_captions, ffprobe=ffprobe, timeout=10)
+    assert len(kept.video_streams) == len(kept.subtitle_streams) == 1
+    assert not kept.audio_streams
+    assert kept.subtitle_streams[0].codec_name == "mov_text"
 
 
 @pytest.mark.integration

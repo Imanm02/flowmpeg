@@ -260,7 +260,7 @@ Confirmed bugs from the next review pass:
 - [x] Stop and reap analysis processes after interruption or unexpected errors.
 - [x] Reject overflowing JSON numeric controls with normal validation errors.
 - [x] Reject corrupt artifact ownership markers without starting an encoder.
-- [ ] Make selectable subtitle exports keep working when the source has no audio.
+- [x] Make selectable subtitle and metadata exports keep working without audio.
 - [ ] Reject Windows rooted and drive-relative paths in temporary workspaces.
 
 Useful next work, separate from those bugs:

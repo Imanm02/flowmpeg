@@ -1417,6 +1417,10 @@ ff.extract_subtitles("film.mkv", "commentary.vtt", track=1).run()
 
 ### Add selectable subtitles
 
+Silent video is supported with the default audio setting: the first audio
+track is included only if present and is re-encoded as AAC. An explicit
+`include_audio=False` discards audio even when it exists.
+
 ```python
 ff.add_subtitles(
     "lesson.mp4",
@@ -1501,6 +1505,9 @@ ff.podcast_audiogram(
 ```
 
 ### Remove metadata and chapters
+
+Silent video also works here without a special flag. The default audio map is
+optional; requesting subtitle retention still requires that subtitle track.
 
 ```python
 ff.strip_metadata("camera.mkv", "share.mkv").run()
