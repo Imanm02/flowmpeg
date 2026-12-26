@@ -251,8 +251,10 @@ Confirmed bugs from the next review pass:
   actual process working directory, and use that directory for audio probes.
 - [x] Check local HTTP Host and Origin values before serving UI tokens or APIs.
 - [x] Honor cancellation when the UI process handle is still being handed off.
-- [ ] Apply expected-duration controls to compression progress without changing
+- [x] Apply expected-duration controls to compression progress without changing
   the bitrate budget or clipping media.
+- [x] Share the HDR workflow deadline across capability lookups instead of
+  granting each subprocess a fresh copy of the remaining time.
 - [x] Keep first frames when contact-sheet or frame-extraction intervals exceed
   the length of a nonempty clip.
 - [x] Stop and reap analysis processes after interruption or unexpected errors.

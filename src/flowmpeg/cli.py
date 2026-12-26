@@ -3269,6 +3269,7 @@ def _run_hdr_compression(args: argparse.Namespace) -> int:
             probe_timeout=args.probe_timeout,
             timeout=args.timeout,
             on_progress=progress,
+            expected_duration=args.expected_duration,
         )
     finally:
         if progress is not None:
@@ -3316,6 +3317,7 @@ def _run_target_size(args: argparse.Namespace) -> int:
             probe_timeout=args.probe_timeout,
             timeout=args.timeout,
             on_progress=progress,
+            expected_duration=args.expected_duration,
         )
     finally:
         if progress is not None:

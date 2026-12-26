@@ -489,6 +489,13 @@ timestamp, and an audio track can outlast the video track. Both selected
 streams are processed to their ends. A short duration estimate can therefore
 produce an oversized candidate, which is rejected instead of cutting the tail.
 
+`--expected-duration` changes the progress estimate only. It does not replace
+the probed duration used by the size budget, add an end time, or trim either
+stream. Python callers can pass `expected_duration` to either workflow's
+`run()` method. The same estimate is used for both size-encoding passes;
+progress starts again for the second pass. HDR capability checks share the
+workflow timeout instead of each receiving a new full time allowance.
+
 If the duration is unknown, the budget is too small, or the source is tagged
 PQ or HLG HDR, the workflow stops with an explanation. Convert HDR to SDR
 explicitly first. If the measured candidate is too large, `TargetSizeError`

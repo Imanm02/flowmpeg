@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 from typing import cast
 
 import pytest
 
-from flowmpeg import GraphError, shrink_hdr
+from flowmpeg import GraphError, JobCancelledError, shrink_hdr
 from flowmpeg.cli import main
 from flowmpeg.hdr import HdrPolicy, _require_capabilities, _static_parameters
+from flowmpeg.plan import Plan
 from flowmpeg.probe import parse_probe_data, probe_raw
+from flowmpeg.runner import RunResult
 from flowmpeg.ui.schema_builder import build_ui_schema
 
 
@@ -108,3 +111,92 @@ def test_missing_tone_map_filter_has_an_explanation(
 def test_probe_frame_sample_is_bounded(packets: int) -> None:
     with pytest.raises(ValueError, match="between 1 and 64"):
         probe_raw("source.mov", video_packets=packets)
+
+
+@pytest.mark.parametrize("use_cli", [False, True])
+def test_hdr_progress_duration_is_forwarded(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    use_cli: bool,
+) -> None:
+    info = parse_probe_data(
+        {
+            "format": {"duration": "2"},
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "video",
+                    "color_primaries": "bt2020",
+                    "color_transfer": "smpte2084",
+                    "color_space": "bt2020nc",
+                    "color_range": "tv",
+                }
+            ],
+        }
+    )
+    monkeypatch.setattr("flowmpeg.hdr.probe", lambda *a, **k: info)
+    monkeypatch.setattr("flowmpeg.hdr.probe_raw", lambda *a, **k: {})
+    monkeypatch.setattr("flowmpeg.hdr._require_capabilities", lambda *a, **k: None)
+    durations: list[object] = []
+
+    def run(self: Plan, **kwargs: object) -> RunResult:
+        durations.append(kwargs["expected_duration"])
+        (Path(str(kwargs["cwd"])) / "candidate.mp4").write_bytes(b"candidate")
+        return RunResult(0, 0, "", None, ())
+
+    monkeypatch.setattr(Plan, "run", run)
+    source, target = tmp_path / "in.mov", tmp_path / "out.mp4"
+    if use_cli:
+        assert (
+            main(
+                [
+                    "hdr",
+                    str(source),
+                    "-o",
+                    str(target),
+                    "--policy",
+                    "sdr",
+                    "--expected-duration",
+                    "7.5",
+                    "--no-progress",
+                ]
+            )
+            == 0
+        )
+    else:
+        shrink_hdr(source, target, policy="sdr").run(expected_duration=7.5)
+    assert durations == [7.5]
+
+
+def test_hdr_capability_listings_share_the_remaining_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [100.0]
+    timeouts: list[object] = []
+    monkeypatch.setattr("flowmpeg.compression.time.monotonic", lambda: clock[0])
+
+    def run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        timeouts.append(kwargs["timeout"])
+        clock[0] += 2
+        return subprocess.CompletedProcess([], 0, " ... scale\n V..... libx264\n", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    _require_capabilities("ffmpeg", {"scale"}, {"libx264"}, 10, deadline=105)
+    assert timeouts == [5, 3]
+
+
+def test_hdr_capability_checks_observe_cancellation_between_listings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[object] = []
+
+    def run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess([], 0, " ... scale\n", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(JobCancelledError):
+        _require_capabilities(
+            "ffmpeg", {"scale"}, {"libx264"}, 10, cancelled=lambda: bool(calls)
+        )
+    assert len(calls) == 1

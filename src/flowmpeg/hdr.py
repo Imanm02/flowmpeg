@@ -15,6 +15,7 @@ from flowmpeg.compression import (
     _check_target,
     _deadline,
     _probe_limit,
+    _progress_duration,
     _publish,
     _remaining,
     _source_path,
@@ -192,10 +193,12 @@ class HdrWorkflow:
         timeout: float | None = None,
         cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[Progress], None] | None = None,
+        expected_duration: float | None = None,
     ) -> HdrResult:
         """Inspect, check capabilities, and encode a staged HDR or SDR candidate."""
 
         deadline = _deadline(timeout)
+        progress_duration = _progress_duration(expected_duration)
         _check_cancelled(cancelled)
         target = _check_target(self.source, self.destination, self.overwrite)
         source = _source_path(self.source)
@@ -219,7 +222,12 @@ class HdrWorkflow:
         if self.include_audio and info.audio_streams:
             encoders.add("aac")
         _require_capabilities(
-            ffmpeg, filters, encoders, _probe_limit(deadline, probe_timeout)
+            ffmpeg,
+            filters,
+            encoders,
+            probe_timeout,
+            deadline=deadline,
+            cancelled=cancelled,
         )
         _check_cancelled(cancelled)
         with _workspace(target, ".flowmpeg-hdr-") as directory:
@@ -228,7 +236,7 @@ class HdrWorkflow:
                 cwd=directory,
                 cancelled=cancelled,
                 on_progress=on_progress,
-                expected_duration=info.duration,
+                expected_duration=_progress_duration(progress_duration, info.duration),
                 timeout=_remaining(deadline),
             )
             candidate = Path(directory) / "candidate.mp4"
@@ -330,9 +338,16 @@ def _scaled(item: Mapping[str, object], key: str, scale: int, upper: int) -> int
 
 
 def _require_capabilities(
-    ffmpeg: str, filters: set[str], encoders: set[str], timeout: float | None
+    ffmpeg: str,
+    filters: set[str],
+    encoders: set[str],
+    timeout: float | None,
+    *,
+    deadline: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> None:
     for kind, required in (("filters", filters), ("encoders", encoders)):
+        _check_cancelled(cancelled)
         try:
             result = subprocess.run(
                 (ffmpeg, "-hide_banner", f"-{kind}"),
@@ -340,7 +355,7 @@ def _require_capabilities(
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=timeout,
+                timeout=_probe_limit(deadline, timeout),
                 check=False,
             )
         except FileNotFoundError as error:

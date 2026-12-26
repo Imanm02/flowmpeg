@@ -13,6 +13,7 @@ from flowmpeg import (
     GraphError,
     JobCancelledError,
     OutputExistsError,
+    SizeBudget,
     TargetSizeError,
     shrink_to_size,
 )
@@ -198,6 +199,64 @@ def test_compression_rejects_invalid_timeouts_before_io(timeout: float) -> None:
     with pytest.raises(GraphError, match="Timeout"):
         shrink_to_size("missing.mov", "out.mp4", target_bytes=200_000).run(
             timeout=timeout
+        )
+
+
+@pytest.mark.parametrize("use_cli", [False, True])
+def test_progress_duration_does_not_change_the_size_budget(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    use_cli: bool,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("flowmpeg.compression.probe", lambda *a, **k: _info("2"))
+    durations: list[object] = []
+
+    def run(self: Plan, **kwargs: object) -> RunResult:
+        durations.append(kwargs["expected_duration"])
+        if self.outputs[0].destination == "candidate.mp4":
+            (Path(str(kwargs["cwd"])) / "candidate.mp4").write_bytes(b"candidate")
+        return RunResult(0, 0, "", None, ())
+
+    monkeypatch.setattr(Plan, "run", run)
+    source, target = tmp_path / "in.mov", tmp_path / "out.mp4"
+    if use_cli:
+        assert (
+            main(
+                [
+                    "fit-size",
+                    str(source),
+                    "-o",
+                    str(target),
+                    "--target-mb",
+                    "0.2",
+                    "--expected-duration",
+                    "7.5",
+                    "--json",
+                    "--no-progress",
+                ]
+            )
+            == 0
+        )
+        assert json.loads(capsys.readouterr().out)["budget"]["duration"] == 2
+    else:
+        result = shrink_to_size(source, target, target_bytes=200_000).run(
+            expected_duration=7.5
+        )
+        assert result.budget is not None and result.budget.duration == 2
+    assert durations == [7.5, 7.5]
+
+
+def test_size_budget_rejects_unrepresentable_duration() -> None:
+    with pytest.raises(GraphError, match="positive and finite"):
+        SizeBudget(100_000, 10**1000, 1_000, 50_000, 0)
+
+
+@pytest.mark.parametrize("duration", [0, True, float("nan"), 10**1000])
+def test_progress_duration_is_validated_before_media_io(duration: float) -> None:
+    with pytest.raises(GraphError, match="Expected duration"):
+        shrink_to_size("missing.mov", "out.mp4", target_bytes=200_000).run(
+            expected_duration=duration
         )
 
 

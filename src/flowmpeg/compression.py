@@ -57,12 +57,7 @@ class SizeBudget:
             ("Video bitrate", self.video_bitrate),
         ):
             _positive_int(name, value)
-        if (
-            not isinstance(self.duration, int | float)
-            or isinstance(self.duration, bool)
-            or not math.isfinite(self.duration)
-            or self.duration <= 0
-        ):
+        if not _positive_finite_number(self.duration):
             raise GraphError("Budget duration must be positive and finite")
         if (
             isinstance(self.audio_bitrate, bool)
@@ -125,7 +120,7 @@ class TargetSizeWorkflow:
                 "Convert HDR to SDR explicitly before target-size encoding"
             )
         duration = video.duration if video.duration is not None else info.duration
-        if duration is None or not math.isfinite(duration) or duration <= 0:
+        if duration is None or not _positive_finite_number(duration):
             raise GraphError("Target-size encoding requires a known positive duration")
         audio_bitrate = (
             self.audio_kbps * 1000 if self.include_audio and info.audio_streams else 0
@@ -206,10 +201,12 @@ class TargetSizeWorkflow:
         timeout: float | None = None,
         cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[Progress], None] | None = None,
+        expected_duration: float | None = None,
     ) -> CompressionResult:
         """Encode both passes and leave existing destinations intact on failure."""
 
         deadline = _deadline(timeout)
+        progress_duration = _progress_duration(expected_duration)
         _check_cancelled(cancelled)
         target = _check_target(self.source, self.destination, self.overwrite)
         probe_limit = _probe_limit(deadline, probe_timeout)
@@ -223,7 +220,9 @@ class TargetSizeWorkflow:
                     cwd=directory,
                     cancelled=cancelled,
                     on_progress=on_progress,
-                    expected_duration=budget.duration,
+                    expected_duration=progress_duration
+                    if progress_duration is not None
+                    else budget.duration,
                     timeout=_remaining(deadline),
                 )
             candidate = Path(directory) / "candidate.mp4"
@@ -352,6 +351,16 @@ def _probe_limit(deadline: float | None, timeout: float | None) -> float | None:
     if not _positive_finite_number(timeout):
         raise GraphError("Probe timeout must be positive and finite")
     return timeout if remaining is None else min(remaining, timeout)
+
+
+def _progress_duration(
+    value: float | None, fallback: float | None = None
+) -> float | None:
+    if value is not None:
+        if not _positive_finite_number(value):
+            raise GraphError("Expected duration must be positive and finite")
+        return value
+    return fallback if _positive_finite_number(fallback) else None
 
 
 def _check_cancelled(cancelled: Callable[[], bool] | None) -> None:
