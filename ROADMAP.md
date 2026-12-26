@@ -263,7 +263,7 @@ Confirmed bugs from the next review pass:
 - [x] Make selectable subtitle and metadata exports keep working without audio.
 - [x] Reject Windows rooted and drive-relative paths in temporary workspaces.
 - [x] Check cancellation before and between automatic audio probes.
-- [ ] Prevent UI field values from becoming CLI options that bypass confirmation.
+- [x] Prevent UI field values from becoming CLI options that bypass confirmation.
 
 Useful next work, separate from those bugs:
 

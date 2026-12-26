@@ -282,6 +282,12 @@ authority. The launch token is still required. Non-browser clients may omit
 Origin, but must send a valid local Host and the token for protected actions.
 Custom hostnames and reverse-proxy origins are not supported.
 
+List entries and path fields are values, not command fragments. A value that
+starts with `-` is rejected before preview or job submission so it cannot
+enable an option such as overwrite. For a literal local filename beginning
+with a dash, use `./-clip.mov` or its absolute path. Dash-prefixed metadata
+text stays a literal option value, and negative numeric controls remain valid.
+
 Numeric form values must fit their declared finite-number contract. An
 oversized JSON integer receives a structured validation response rather than
 a server exception, and invalid job submissions do not queue a process.

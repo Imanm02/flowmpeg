@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep UI path and list values from being parsed as executable or overwrite options
 - Skip automatic audio probes when a plan has already been cancelled
 - Keep temporary workspace paths contained across Windows anchors and cwd changes
 - Keep subtitle insertion and metadata cleanup working on silent video

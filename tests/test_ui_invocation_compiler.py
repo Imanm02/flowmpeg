@@ -1,11 +1,12 @@
 import json
+from pathlib import Path
 
 import pytest
 
 from flowmpeg.ui.application import UiApplication
 from flowmpeg.ui.invocation import UiInvocation, UiValue
 from flowmpeg.ui.invocation_compiler import compile_invocation
-from flowmpeg.ui.schema import FieldKind, UiCommand, UiField, UiSchema
+from flowmpeg.ui.schema import FieldKind, PathRole, UiCommand, UiField, UiSchema
 from flowmpeg.ui.schema_builder import build_ui_schema
 from flowmpeg.ui.session import TOKEN_HEADER
 from flowmpeg.ui.validation import UiValidationError
@@ -402,3 +403,221 @@ def test_ui_compiler_enforces_numeric_minimums(
         )
 
     assert caught.value.issues[0].code == "below-minimum"
+
+
+@pytest.mark.parametrize("token", ["--overwrite", "--ffmpeg", "--install", "--", "-"])
+@pytest.mark.parametrize("flags", [(), ("--inputs",)])
+def test_ui_compiler_rejects_controls_inside_multiple_values(
+    token: str, flags: tuple[str, ...]
+) -> None:
+    field = UiField("sources", "Sources", FieldKind.TEXT, flags=flags, multiple=True)
+    command = UiCommand(
+        name="batch-transcode",
+        category="video",
+        summary="Batch videos",
+        fields=(field,),
+    )
+    with pytest.raises(UiValidationError) as caught:
+        compile_invocation(
+            _schema(command),
+            UiInvocation("batch-transcode", (UiValue("sources", ("clip.mov", token)),)),
+        )
+    issue = caught.value.issues[0]
+    assert issue.code == "unsafe-option-value" and issue.field == "sources"
+    assert "./" in issue.message and "absolute path" in issue.message
+
+
+@pytest.mark.parametrize("token", ["--overwrite", "--ffmpeg=other-tool", "--install"])
+def test_ui_compiler_rejects_option_like_positional_text(token: str) -> None:
+    command = UiCommand(
+        name="transcode",
+        category="video",
+        summary="Convert video",
+        fields=(UiField("source", "Source", FieldKind.TEXT),),
+    )
+    with pytest.raises(UiValidationError) as caught:
+        compile_invocation(
+            _schema(command), UiInvocation("transcode", (UiValue("source", token),))
+        )
+    assert caught.value.issues[0].code == "unsafe-option-value"
+    assert caught.value.issues[0].field == "source"
+
+
+@pytest.mark.parametrize("route", ["/api/preview", "/api/jobs"])
+@pytest.mark.parametrize(
+    ("command", "field", "values"),
+    [
+        (
+            "batch-transcode",
+            "sources",
+            {"sources": ["clip.mov", "--overwrite"], "output_dir": "ready"},
+        ),
+        (
+            "batch-transcode",
+            "sources",
+            {"sources": ["clip.mov", "--ffmpeg", "other-tool"], "output_dir": "ready"},
+        ),
+        (
+            "batch-transcode",
+            "sources",
+            {"sources": ["clip.mov", "--install"], "output_dir": "ready"},
+        ),
+        ("transcode", "source", {"source": "--overwrite", "output": "out.mp4"}),
+        ("transcode", "source", {"source": "--ffmpeg=other-tool", "output": "out.mp4"}),
+        ("transcode", "output", {"source": "clip.mov", "output": "--overwrite"}),
+        (
+            "package-hls",
+            "renditions",
+            {
+                "source": "clip.mov",
+                "output": "hls",
+                "renditions": ["sd:640:360:800", "--overwrite"],
+            },
+        ),
+        (
+            "package-hls",
+            "renditions",
+            {
+                "source": "clip.mov",
+                "output": "hls",
+                "renditions": ["sd:640:360:800", "--ffmpeg=other-tool"],
+            },
+        ),
+    ],
+)
+def test_ui_preview_and_job_submission_cannot_turn_values_into_controls(
+    route: str,
+    command: str,
+    field: str,
+    values: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    application = UiApplication.create()
+
+    def do_not_queue(arguments: tuple[str, ...], display: str) -> None:
+        del arguments, display
+        raise AssertionError("A rejected value must not reach the job queue")
+
+    monkeypatch.setattr(application.jobs, "start", do_not_queue)
+    try:
+        response = application.handle(
+            "POST",
+            route,
+            headers={TOKEN_HEADER: application.session.token},
+            body=json.dumps({"command": command, "values": values}).encode("utf-8"),
+        )
+        assert response.status == 422
+        data = json.loads(response.body)
+        assert data["error"] == "validation"
+        assert data["issues"][0]["code"] == "unsafe-option-value"
+        assert data["issues"][0]["field"] == field
+        assert application.jobs.list() == ()
+    finally:
+        application.close()
+
+
+def test_safe_paths_keep_parser_controls_unchanged(tmp_path: Path) -> None:
+    from flowmpeg.cli import build_parser
+
+    sources = (
+        "one clip.mov",
+        "کلیپ.mov",
+        "./--overwrite",
+        "./--ffmpeg",
+        str(tmp_path / "--install"),
+    )
+    invocation = UiInvocation(
+        "batch-transcode",
+        (UiValue("sources", sources), UiValue("output_dir", "ready copies")),
+    )
+    arguments = compile_invocation(build_ui_schema(), invocation)
+    parsed = build_parser().parse_args(arguments)
+    assert parsed.sources == list(sources)
+    assert parsed.output_dir == "ready copies"
+    assert parsed.overwrite is False and parsed.ffmpeg == "ffmpeg"
+    single = compile_invocation(
+        build_ui_schema(),
+        UiInvocation(
+            "transcode",
+            (UiValue("source", "./--install"), UiValue("output", "safe copy.mp4")),
+        ),
+    )
+    parsed_single = build_parser().parse_args(single)
+    assert parsed_single.source == "./--install"
+    assert parsed_single.overwrite is False and parsed_single.ffmpeg == "ffmpeg"
+
+
+def test_scalar_option_text_cannot_become_a_parser_control() -> None:
+    from flowmpeg.cli import build_parser
+
+    arguments = compile_invocation(
+        build_ui_schema(),
+        UiInvocation(
+            "transcode",
+            (
+                UiValue("source", "clip.mov"),
+                UiValue("output", "out.mp4"),
+                UiValue("ffmpeg", "--overwrite"),
+            ),
+        ),
+    )
+    assert "--ffmpeg=--overwrite" in arguments
+    parsed = build_parser().parse_args(arguments)
+    assert parsed.ffmpeg == "--overwrite"
+    assert parsed.overwrite is False
+
+
+def test_dash_prefixed_metadata_stays_a_literal_value() -> None:
+    from flowmpeg.cli import build_parser
+
+    arguments = compile_invocation(
+        build_ui_schema(),
+        UiInvocation(
+            "tag-media",
+            (
+                UiValue("source", "clip.mp4"),
+                UiValue("output", "tagged.mp4"),
+                UiValue("title", "--install"),
+            ),
+        ),
+    )
+    parsed = build_parser().parse_args(arguments)
+    assert parsed.title == "--install" and parsed.overwrite is False
+
+
+def test_option_path_values_use_the_same_literal_filename_guard() -> None:
+    field = UiField(
+        "output",
+        "Output",
+        FieldKind.TEXT,
+        flags=("--output",),
+        path_role=PathRole.OUTPUT_FILE,
+    )
+    command = UiCommand(
+        name="transcode", category="video", summary="Convert video", fields=(field,)
+    )
+    with pytest.raises(UiValidationError) as caught:
+        compile_invocation(
+            _schema(command),
+            UiInvocation("transcode", (UiValue("output", "--overwrite"),)),
+        )
+    assert caught.value.issues[0].field == "output"
+
+
+def test_negative_scientific_numeric_values_are_not_parsed_as_options() -> None:
+    from flowmpeg.cli import build_parser
+
+    arguments = compile_invocation(
+        build_ui_schema(),
+        UiInvocation(
+            "volume-audio",
+            (
+                UiValue("source", "input.wav"),
+                UiValue("output", "output.wav"),
+                UiValue("gain_db", -1e-10),
+            ),
+        ),
+    )
+    assert "--gain-db=-1e-10" in arguments
+    parsed = build_parser().parse_args(arguments)
+    assert parsed.gain_db == -1e-10 and parsed.overwrite is False

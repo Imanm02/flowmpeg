@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from flowmpeg.ui.invocation import UiInvocation
-from flowmpeg.ui.schema import FieldKind, UiField, UiSchema
+from flowmpeg.ui.schema import FieldKind, PathRole, UiField, UiSchema
 from flowmpeg.ui.validation import UiValidationError, UiValidationIssue
 
 
@@ -131,6 +131,8 @@ def _multiple_arguments(field: UiField, value: object) -> tuple[str, ...]:
         isinstance(item, str) and item for item in value
     ):
         raise _invalid_type(field)
+    if any(item.startswith("-") for item in value):
+        raise _unsafe_option_value(field)
     if field.flags:
         return (field.flags[-1], *value)
     return value
@@ -157,9 +159,33 @@ def _scalar_arguments(field: UiField, value: object) -> tuple[str, ...]:
     if isinstance(value, (tuple, bool)):
         raise _invalid_type(field)
     rendered = str(value)
+    if isinstance(value, str) and value.startswith("-"):
+        if not field.flags or field.path_role is not PathRole.NONE:
+            raise _unsafe_option_value(field)
+        return (f"{field.flags[-1]}={rendered}",)
+    if (
+        field.kind is FieldKind.NUMBER
+        and field.flags
+        and rendered.startswith("-")
+        and "e" in rendered.lower()
+    ):
+        return (f"{field.flags[-1]}={rendered}",)
     if field.flags:
         return (field.flags[-1], rendered)
     return (rendered,)
+
+
+def _unsafe_option_value(field: UiField) -> UiValidationError:
+    return UiValidationError(
+        UiValidationIssue(
+            code="unsafe-option-value",
+            message=(
+                f"{field.label} contains a value starting with '-'. "
+                "Use ./ or an absolute path for a literal filename."
+            ),
+            field=field.name,
+        )
+    )
 
 
 def _invalid_type(field: UiField) -> UiValidationError:
