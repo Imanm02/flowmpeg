@@ -436,7 +436,8 @@ def shrink_video(
             has_audio=clip.audio is not None,
             audio_codec=audio_codec,
             audio_bitrate=audio_bitrate,
-        ),
+        )
+        + (("-fps_mode", "passthrough") if fps is None else ()),
     )
     return _set_overwrite(plan, overwrite)
 

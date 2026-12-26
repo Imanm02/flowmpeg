@@ -951,6 +951,13 @@ def test_time_and_region_video_shortcuts_build_bounded_graphs() -> None:
     assert "concat=n=2:v=1:a=1" in (bounced.filter_graph() or "")
 
 
+def test_shrink_keep_fps_explicitly_passes_through_timestamps() -> None:
+    keep = shortcuts.shrink_video("in.mov", "out.mp4", fps=None).raw_argv()
+    changed = shortcuts.shrink_video("in.mov", "out.mp4", fps=30).raw_argv()
+    assert keep[keep.index("-fps_mode") + 1] == "passthrough"
+    assert "-fps_mode" not in changed
+
+
 def test_audio_cleanup_shortcuts_build_expected_chains() -> None:
     denoised = shortcuts.denoise_audio("voice.wav", "clean.wav")
     compressed = shortcuts.compress_audio("voice.wav", "level.wav")

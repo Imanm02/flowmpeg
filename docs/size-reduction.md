@@ -749,6 +749,10 @@ flowmpeg shrink-batch "camera/*.MOV" --max-height 1080 --crf 24 --audio-bitrate 
 
 Keep the original frame size and frame rate while changing codec:
 
+`--keep-fps` explicitly selects timestamp passthrough. It does not rely on a
+muxer's automatic sync mode, which can duplicate VFR frames on older FFmpeg
+releases. The HDR workflow does the same when `--fps` is omitted.
+
 ```console
 flowmpeg shrink-batch "masters/*.MOV" --keep-size --keep-fps --crf 24 -o masters-hevc
 ```

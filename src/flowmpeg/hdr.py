@@ -161,6 +161,7 @@ class HdrWorkflow:
             "+faststart",
             "-map_metadata",
             "-1",
+            *(("-fps_mode", "passthrough") if self.fps is None else ()),
             *(
                 (
                     "-tag:v",

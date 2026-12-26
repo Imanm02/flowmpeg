@@ -2,6 +2,7 @@
 
 ## 0.2.0a3
 
+- Select explicit timestamp passthrough when compression keeps source frame timing
 - Test four pinned FFmpeg release series with checksum-verified source builds
 - Restrict CI jobs to public repositories to avoid metered private runs
 - Run staged size and HDR workflows in saved batches with per-job measurements
