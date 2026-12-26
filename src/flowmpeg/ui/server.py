@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import socket
+import threading
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import cast
 from urllib.parse import urlsplit
@@ -12,6 +14,8 @@ from flowmpeg.ui.application import UiApplication
 from flowmpeg.ui.config import UiAddress
 from flowmpeg.ui.http_types import ApiResponse, json_response
 from flowmpeg.ui.request_data import MAX_JSON_BYTES
+
+REQUEST_READ_TIMEOUT = 10.0
 
 _LOOPBACK_AUTHORITY = re.compile(
     r"(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?",
@@ -47,6 +51,51 @@ class UiRequestHandler(BaseHTTPRequestHandler):
 
     server_version = "FlowmpegUI"
 
+    def setup(self) -> None:
+        """Apply an inactivity limit to socket reads and writes."""
+
+        super().setup()
+        self.connection.settimeout(REQUEST_READ_TIMEOUT)
+
+    def handle_one_request(self) -> None:
+        """Give headers and the body one shared absolute read deadline."""
+
+        self._read_lock = threading.Lock()
+        self._reading_request = True
+        self._read_expired = False
+        self._read_timer = threading.Timer(REQUEST_READ_TIMEOUT, self._expire_read)
+        self._read_timer.daemon = True
+        self._read_timer.start()
+        try:
+            super().handle_one_request()
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        finally:
+            self._finish_read()
+
+    def _expire_read(self) -> None:
+        with self._read_lock:
+            if not self._reading_request:
+                return
+            self._read_expired = True
+            self.close_connection = True
+            with suppress(OSError):
+                self.connection.shutdown(socket.SHUT_RD)
+
+    def _finish_read(self) -> bool:
+        with self._read_lock:
+            self._reading_request = False
+            self._read_timer.cancel()
+            return not self._read_expired
+
+    def _reject_body(self, code: str, message: str, status: int = 400) -> None:
+        self.close_connection = True
+        self._send(
+            json_response(
+                {"error": code, "message": message}, status=status
+            ).with_security_headers()
+        )
+
     def log_message(self, format: str, *args: object) -> None:
         """Keep routine browser polling out of the terminal."""
 
@@ -55,6 +104,9 @@ class UiRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         """Serve an application GET route."""
 
+        if not self._finish_read():
+            self._reject_body("request-timeout", "Request read deadline exceeded", 408)
+            return
         if not self._accept_request_origin():
             return
         self._send(self._application.handle("GET", urlsplit(self.path).path))
@@ -64,26 +116,31 @@ class UiRequestHandler(BaseHTTPRequestHandler):
 
         if not self._accept_request_origin(check_origin=True):
             return
-        raw_length = self.headers.get("Content-Length")
-        try:
-            length = int(raw_length or "0")
-        except ValueError:
-            self._send(
-                json_response(
-                    {"error": "bad-length", "message": "Invalid Content-Length"},
-                    status=400,
-                ).with_security_headers()
-            )
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get_all("Transfer-Encoding", []):
+            self._reject_body("bad-framing", "Transfer-Encoding is not supported")
             return
+        raw_length = lengths[0] if len(lengths) == 1 else "0"
+        if len(lengths) > 1 or not re.fullmatch(r"[0-9]{1,10}", raw_length):
+            self._reject_body("bad-length", "Invalid Content-Length")
+            return
+        length = int(raw_length)
         if length < 0 or length > MAX_JSON_BYTES:
-            self._send(
-                json_response(
-                    {"error": "body-too-large", "message": "Request body is too large"},
-                    status=413,
-                ).with_security_headers()
+            self._reject_body("body-too-large", "Request body is too large", 413)
+            return
+        try:
+            body = self.rfile.read(length)
+        except TimeoutError:
+            self._reject_body("request-timeout", "Request read deadline exceeded", 408)
+            return
+        if not self._finish_read():
+            self._reject_body("request-timeout", "Request read deadline exceeded", 408)
+            return
+        if len(body) != length:
+            self._reject_body(
+                "incomplete-body", "Request body ended before Content-Length"
             )
             return
-        body = self.rfile.read(length)
         headers = {name: value for name, value in self.headers.items()}
         response = self._application.handle(
             "POST",
@@ -124,6 +181,7 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         )
 
     def _send(self, response: ApiResponse) -> None:
+        self._finish_read()
         self.send_response(response.status)
         self.send_header("Content-Type", response.content_type)
         self.send_header("Content-Length", str(len(response.body)))

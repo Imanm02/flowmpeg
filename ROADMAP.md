@@ -289,8 +289,8 @@ Useful next work, separate from those bugs:
 - [ ] Bound live UI job retention and queue length, not only disk history.
 - [x] Bound directory discovery before sorting and stat calls. Inspect at most
   1,000 children and explain partial listings in the picker.
-- [ ] Limit HTTP header/body read time so incomplete local clients cannot
-  retain server threads indefinitely.
+- [x] Limit HTTP header/body read time so incomplete local clients cannot
+  retain server threads indefinitely, even by sending bytes slowly.
 
 ### Release coverage
 

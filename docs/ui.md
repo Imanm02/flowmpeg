@@ -290,6 +290,13 @@ authority. The launch token is still required. Non-browser clients may omit
 Origin, but must send a valid local Host and the token for protected actions.
 Custom hostnames and reverse-proxy origins are not supported.
 
+Headers and a POST body share a 10 second read deadline. Sending a few bytes
+at a time does not restart that clock. Incomplete requests are closed and are
+not submitted as jobs. A socket also has a 10 second inactivity timeout.
+These are HTTP transfer limits, not encoding limits: a complete request can
+start a long-running local job. The server rejects duplicate Content-Length
+headers and Transfer-Encoding rather than guessing where a request ends.
+
 List entries and path fields are values, not command fragments. A value that
 starts with `-` is rejected before preview or job submission so it cannot
 enable an option such as overwrite. For a literal local filename beginning
