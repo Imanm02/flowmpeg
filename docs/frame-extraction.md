@@ -25,6 +25,11 @@ review-frames/
 The marker is written only after FFmpeg succeeds and at least one image exists.
 It records the `frames` kind, filename pattern, and relative file list.
 
+An invalid marker does not grant permission to replace the directory. Invalid
+UTF-8, malformed JSON, unsupported schema values, and wrong field types leave
+it unowned. The command refuses replacement before starting FFmpeg and keeps
+the existing contents. This rule also applies to HLS and DASH packages.
+
 ## Choose a sampling rule
 
 Use an interval when the question is how much source time belongs between

@@ -398,6 +398,69 @@ def test_frame_workflow_refuses_unowned_directory(tmp_path: Path) -> None:
     assert (target / "personal.jpg").read_bytes() == b"keep"
 
 
+@pytest.mark.parametrize("factory", [hls_package, dash_package, frame_sequence])
+@pytest.mark.parametrize(
+    "marker",
+    [
+        b"\xff",
+        b"{not-json",
+        b"[]",
+        b"[[[[[[[[[[[[[[[[[[[[",
+        ("[" * 2_000 + "0" + "]" * 2_000).encode("ascii"),
+        b'{"schema_version":true,"kind":"hls","files":["index.m3u8"],"manifest":"index.m3u8"}',
+        b'{"schema_version":1.0,"kind":"hls","files":["index.m3u8"],"manifest":"index.m3u8"}',
+        b'{"schema_version":1,"kind":[]}',
+        b'{"schema_version":1,"kind":{}}',
+        b'{"schema_version":1,"kind":"unknown"}',
+        b'{"schema_version":1,"kind":"hls"}',
+        b'{"schema_version":1,"kind":"frames","files":"image.jpg","pattern":"frame-%06d.jpg"}',
+        b'{"schema_version":1,"kind":"frames","files":[false],"pattern":"frame-%06d.jpg"}',
+        b'{"schema_version":1,"kind":"frames","files":["frame-000001.jpg"],"pattern":[]}',
+    ],
+    ids=[
+        "invalid-utf8",
+        "invalid-json",
+        "array-root",
+        "incomplete-json",
+        "deeply-nested-json",
+        "boolean-version",
+        "float-version",
+        "list-kind",
+        "object-kind",
+        "unknown-kind",
+        "missing-file-list",
+        "non-list-files",
+        "non-string-filename",
+        "non-string-pattern",
+    ],
+)
+def test_corrupt_artifact_markers_are_unowned_and_preserved(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    factory: Any,
+    marker: bytes,
+) -> None:
+    target = tmp_path / "delivery"
+    target.mkdir()
+    personal = target / "personal.txt"
+    personal.write_bytes(b"keep this file")
+    marker_path = target / ".flowmpeg-artifacts.json"
+    marker_path.write_bytes(marker)
+    monkeypatch.setattr(
+        Plan,
+        "run",
+        lambda *args, **kwargs: pytest.fail("Corrupt markers must stop before FFmpeg"),
+    )
+
+    with pytest.raises(OutputExistsError, match="not Flowmpeg-owned"):
+        factory("missing.mp4", target, overwrite=True).run()
+
+    assert personal.read_bytes() == b"keep this file"
+    assert marker_path.read_bytes() == marker
+    assert set(target.iterdir()) == {personal, marker_path}
+    assert not tuple(tmp_path.glob(".delivery.flowmpeg-*"))
+
+
 def test_owned_overwrite_stages_then_replaces(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

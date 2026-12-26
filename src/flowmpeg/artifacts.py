@@ -666,12 +666,28 @@ def _existing_owned_kind(root: Path) -> ArtifactKind | None:
     marker = root / _MARKER_NAME
     try:
         data = json.loads(marker.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, ValueError, RecursionError):
         return None
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
+    if (
+        not isinstance(data, dict)
+        or type(data.get("schema_version")) is not int
+        or data["schema_version"] != 1
+    ):
         return None
     kind = data.get("kind")
-    return kind if kind in {"hls", "dash", "frames"} else None
+    if not isinstance(kind, str) or kind not in {"hls", "dash", "frames"}:
+        return None
+    files = data.get("files")
+    if (
+        not isinstance(files, list)
+        or not files
+        or not all(isinstance(value, str) and value for value in files)
+    ):
+        return None
+    detail = data.get("pattern" if kind == "frames" else "manifest")
+    if not isinstance(detail, str) or not detail:
+        return None
+    return cast(ArtifactKind, kind)
 
 
 def _artifact_files(root: Path) -> tuple[str, ...]:

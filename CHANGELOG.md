@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refuse corrupt artifact markers before replacing a directory or starting FFmpeg
 - Honor compression progress estimates and share the HDR preflight deadline
 - Return validation errors for oversized numeric controls in manifests and the UI
 - Clean up FFmpeg analysis children after interruption and preserve the main error

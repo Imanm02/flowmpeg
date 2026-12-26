@@ -259,7 +259,7 @@ Confirmed bugs from the next review pass:
   the length of a nonempty clip.
 - [x] Stop and reap analysis processes after interruption or unexpected errors.
 - [x] Reject overflowing JSON numeric controls with normal validation errors.
-- [ ] Reject corrupt artifact ownership markers without starting an encoder.
+- [x] Reject corrupt artifact ownership markers without starting an encoder.
 - [ ] Make selectable subtitle exports keep working when the source has no audio.
 - [ ] Reject Windows rooted and drive-relative paths in temporary workspaces.
 
