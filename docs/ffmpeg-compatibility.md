@@ -1,0 +1,67 @@
+# FFmpeg compatibility checks
+
+Flowmpeg uses FFmpeg and FFprobe installed on the machine. I test released
+source versions instead of assuming the runner's default package represents
+every supported installation.
+
+## Version matrix
+
+The Linux integration matrix builds these exact source archives from
+[FFmpeg's release directory](https://ffmpeg.org/releases/):
+
+| Series | Pinned test release |
+|---|---|
+| 5.1 | 5.1.11 |
+| 6.1 | 6.1.7 |
+| 7.1 | 7.1.6 |
+| 8.0 | 8.0.4 |
+
+Checksums are recorded in `scripts/ffmpeg_versions.json` and verified before
+extraction or compilation. They were calculated from archives downloaded from
+the official HTTPS origin. The source builder refuses unpinned versions and
+an existing build destination. It installs only inside this checkout's
+`build/ffmpeg/VERSION` folder, never into a system folder.
+
+All four entries run the same generated-media integration suite, including
+phone-video colour and rotation, VFR timing, HDR metadata scans and conversion,
+target-size publication, batch workflows, streaming artifacts, and measured
+quality spans. The build enables x264, x265, Opus, VPX, AOM, libass, and zimg.
+VMAF is optional and is not included in this build profile; its real-media
+test skips when libvmaf is unavailable. A passing matrix does not mean every
+third-party FFmpeg build includes every codec or filter.
+
+These are tested series, not a guarantee for every older patch release or
+every platform-specific build. Versions older than 5.1 are not covered. Newer
+series may work, but are outside this matrix until added and tested. Keep
+supported patch releases current and use capability checks on the actual PC:
+
+```console
+flowmpeg doctor
+flowmpeg doctor --command shrink-hdr
+flowmpeg doctor --command shrink-to-size
+```
+
+## Reproduce a test build
+
+On Linux with a compiler and the development libraries listed in the CI
+workflow, inspect the settings first:
+
+```console
+python scripts/build_ffmpeg.py 8.0.4 --describe
+python scripts/build_ffmpeg.py 8.0.4
+```
+
+Add `build/ffmpeg/8.0.4/bin` to the test process's PATH, then run
+`python -m pytest -m integration`. The builder accepts `--archive` for an
+already downloaded, checksum-matching archive. Source archives and build
+outputs are not part of the Flowmpeg wheel.
+
+## CI cost boundary
+
+CI uses standard GitHub-hosted runners and runs only for public repositories.
+Changing this repository or a fork to private skips these jobs rather than
+starting metered private-repository work. No source-build cache or Actions
+artifact upload is added. Build files are discarded with the runner.
+Earlier immutable GitHub release downloads remain separate from Actions
+artifact storage. The billing boundary follows
+[GitHub's public-runner policy](https://docs.github.com/en/billing/concepts/product-billing/github-actions).

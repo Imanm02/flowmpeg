@@ -295,7 +295,7 @@ Useful next work, separate from those bugs:
 
 ### Release coverage
 
-- [ ] Exercise supported FFmpeg versions in a dedicated integration matrix,
+- [x] Exercise supported FFmpeg versions in a dedicated integration matrix,
   instead of depending on one runner's package version.
 - [ ] Publish the reviewed fixes in a follow-up alpha after the release gates;
   keep earlier tagged assets unchanged.

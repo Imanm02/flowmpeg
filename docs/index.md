@@ -74,6 +74,9 @@ building one does not start FFmpeg.
 
 ## Browse by media domain
 
+The [FFmpeg compatibility guide](ffmpeg-compatibility.md) lists the pinned
+release-series matrix and how to reproduce its integration builds.
+
 The [0.2.0a2 release checks](release-checks.md) record the tested platforms,
 fresh-install results, artifact hashes, and limits of the generated media tests.
 

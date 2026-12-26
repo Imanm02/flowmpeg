@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   quality:
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,6 +46,7 @@ jobs:
           assert load_asset('app.js')"
 
   unit-tests:
+    if: github.event.repository.private == false
     name: Unit tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -81,9 +83,14 @@ jobs:
         run: python scripts/check_wheel.py
 
   integration-tests:
-    name: FFmpeg integration tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: FFmpeg ${{ matrix.ffmpeg }} integration
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ffmpeg: ['5.1.11', '6.1.7', '7.1.6', '8.0.4']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -91,6 +98,13 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: sudo apt-get update
-      - run: sudo apt-get install --yes ffmpeg
+      - run: >-
+          sudo apt-get install --yes build-essential nasm pkg-config xz-utils
+          libx264-dev libx265-dev libass-dev libopus-dev libvpx-dev libaom-dev
+          libzimg-dev libfreetype-dev libfontconfig-dev libgnutls28-dev
+          libharfbuzz-dev fonts-dejavu-core
+      - run: python scripts/build_ffmpeg.py '${{ matrix.ffmpeg }}'
+      - run: echo "$GITHUB_WORKSPACE/build/ffmpeg/${{ matrix.ffmpeg }}/bin" >> "$GITHUB_PATH"
+      - run: ffmpeg -version && ffprobe -version
       - run: uv sync --locked --extra dev
       - run: uv run --frozen python -m pytest -m integration

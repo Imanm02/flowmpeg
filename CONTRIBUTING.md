@@ -57,6 +57,10 @@ missing wheel file. Pass an explicit wheel path when a local `dist` contains
 several wheels. `--module-only` skips unsigned console launchers on a computer
 whose application policy blocks them; CI runs the console check too.
 
+The FFmpeg integration jobs build four pinned source releases, described in
+the [compatibility guide](docs/ffmpeg-compatibility.md). They use no build cache
+or Actions artifact uploads. All CI jobs are restricted to public repositories.
+
 - Add exact argv assertions for compiler behavior.
 - Generate short media fixtures with `lavfi` when possible.
 - Keep new public objects immutable unless process state requires mutation.
