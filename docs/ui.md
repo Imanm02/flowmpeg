@@ -282,6 +282,10 @@ authority. The launch token is still required. Non-browser clients may omit
 Origin, but must send a valid local Host and the token for protected actions.
 Custom hostnames and reverse-proxy origins are not supported.
 
+Numeric form values must fit their declared finite-number contract. An
+oversized JSON integer receives a structured validation response rather than
+a server exception, and invalid job submissions do not queue a process.
+
 The UI is intended for the computer that started it.
 
 - The server accepts only `127.0.0.1`, `localhost`, or `::1`.

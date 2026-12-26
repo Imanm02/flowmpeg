@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Return validation errors for oversized numeric controls in manifests and the UI
 - Clean up FFmpeg analysis children after interruption and preserve the main error
 - Keep the first and partial-interval samples in sheets and frame extraction
 - Stop UI children cancelled during process startup and clean up failed readers

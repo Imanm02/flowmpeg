@@ -57,7 +57,7 @@ def test_manifest_rejects_unsupported_commands(
         load_batch_manifest(path)
 
 
-@pytest.mark.parametrize("timeout", [True, 0, -1, float("inf"), "30"])
+@pytest.mark.parametrize("timeout", [True, 0, -1, float("inf"), "30", 10**1000])
 def test_manifest_rejects_bad_timeout(tmp_path: Path, timeout: object) -> None:
     path = _manifest(
         tmp_path,
@@ -69,6 +69,22 @@ def test_manifest_rejects_bad_timeout(tmp_path: Path, timeout: object) -> None:
     )
     with pytest.raises(GraphError, match="timeout"):
         load_batch_manifest(path)
+
+
+def test_manifest_cli_rejects_oversized_integer_timeout(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _manifest(
+        tmp_path,
+        {
+            "name": "Job",
+            "command": ["convert", "in.mov", "-o", "out.mp4"],
+            "timeout": 10**1000,
+        },
+    )
+    assert main(["manifest", str(path), "--dry-run"]) == 2
+    assert "timeout must be a positive finite number" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

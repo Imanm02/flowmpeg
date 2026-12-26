@@ -31,6 +31,16 @@ def _result(name: str, elapsed: float = 0.2) -> RunResult:
     return RunResult(0, elapsed, "", None, (f"{name}-out.mp4",))
 
 
+@pytest.mark.parametrize("value", [10**1000, -(10**1000)])
+def test_batch_job_rejects_unrepresentable_numeric_controls(value: int) -> None:
+    with pytest.raises(ValueError, match="Timeout must be positive and finite"):
+        BatchJob("one", _plan("one"), timeout=value)
+    with pytest.raises(
+        ValueError, match="Expected duration must be positive and finite"
+    ):
+        BatchJob("one", _plan("one"), expected_duration=value)
+
+
 def test_batch_runs_jobs_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
     called: list[str] = []
     reported: list[str] = []

@@ -1,9 +1,13 @@
+import json
+
 import pytest
 
+from flowmpeg.ui.application import UiApplication
 from flowmpeg.ui.invocation import UiInvocation, UiValue
 from flowmpeg.ui.invocation_compiler import compile_invocation
 from flowmpeg.ui.schema import FieldKind, UiCommand, UiField, UiSchema
 from flowmpeg.ui.schema_builder import build_ui_schema
+from flowmpeg.ui.session import TOKEN_HEADER
 from flowmpeg.ui.validation import UiValidationError
 
 
@@ -263,7 +267,9 @@ def test_ui_compiler_rejects_values_outside_field_choices() -> None:
     assert caught.value.issues[0].code == "invalid-choice"
 
 
-@pytest.mark.parametrize("value", [True, "3", float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "value", [True, "3", float("nan"), float("inf"), 10**1000, -(10**1000)]
+)
 def test_ui_compiler_rejects_invalid_numeric_values(value: object) -> None:
     field = UiField(
         "start",
@@ -300,6 +306,46 @@ def test_ui_compiler_rejects_invalid_text_values(value: object) -> None:
             _schema(command),
             UiInvocation("probe", (UiValue("source", value),)),  # type: ignore[arg-type]
         )
+
+
+@pytest.mark.parametrize("value", [-1, -2.5])
+def test_ui_compiler_keeps_allowed_negative_finite_values(value: int | float) -> None:
+    field = UiField("gain", "Gain", FieldKind.NUMBER, flags=("--gain",))
+    command = UiCommand(
+        name="volume-audio", category="audio", summary="Change gain", fields=(field,)
+    )
+    assert compile_invocation(
+        _schema(command), UiInvocation("volume-audio", (UiValue("gain", value),))
+    ) == ("volume-audio", "--gain", str(value))
+
+
+@pytest.mark.parametrize("route", ["/api/preview", "/api/jobs"])
+def test_ui_api_rejects_oversized_integers_as_field_validation(route: str) -> None:
+    application = UiApplication.create()
+    try:
+        response = application.handle(
+            "POST",
+            route,
+            headers={TOKEN_HEADER: application.session.token},
+            body=json.dumps(
+                {
+                    "command": "shrink-video",
+                    "values": {
+                        "source": "input.mov",
+                        "output": "small.mp4",
+                        "crf": 10**1000,
+                    },
+                }
+            ).encode("utf-8"),
+        )
+        assert response.status == 422
+        data = json.loads(response.body)
+        assert data["error"] == "validation"
+        assert data["issues"][0]["code"] == "nonfinite-number"
+        assert data["issues"][0]["field"] == "crf"
+        assert application.jobs.list() == ()
+    finally:
+        application.close()
 
 
 def test_ui_compiler_rejects_fractional_integer_fields() -> None:

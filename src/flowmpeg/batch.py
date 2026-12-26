@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Literal, TypeAlias
@@ -289,12 +290,11 @@ def _validate_jobs(jobs: tuple[BatchJob, ...]) -> None:
 def _optional_positive(name: str, value: float | None) -> None:
     if value is None:
         return
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-        or value <= 0
-    ):
+    valid = False
+    if not isinstance(value, bool) and isinstance(value, int | float) and value > 0:
+        with suppress(OverflowError):
+            valid = math.isfinite(value)
+    if not valid:
         raise ValueError(f"{name} must be positive and finite")
 
 

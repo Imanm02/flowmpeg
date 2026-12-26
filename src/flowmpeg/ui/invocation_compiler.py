@@ -88,7 +88,11 @@ def _field_arguments(field: UiField, value: object) -> tuple[str, ...]:
     if field.kind is FieldKind.NUMBER:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise _invalid_type(field)
-        if not math.isfinite(value):
+        try:
+            finite = math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite:
             raise UiValidationError(
                 UiValidationIssue(
                     code="nonfinite-number",

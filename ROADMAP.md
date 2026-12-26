@@ -256,7 +256,7 @@ Confirmed bugs from the next review pass:
 - [x] Keep first frames when contact-sheet or frame-extraction intervals exceed
   the length of a nonempty clip.
 - [x] Stop and reap analysis processes after interruption or unexpected errors.
-- [ ] Reject overflowing JSON numeric controls with normal validation errors.
+- [x] Reject overflowing JSON numeric controls with normal validation errors.
 - [ ] Reject corrupt artifact ownership markers without starting an encoder.
 - [ ] Make selectable subtitle exports keep working when the source has no audio.
 - [ ] Reject Windows rooted and drive-relative paths in temporary workspaces.
