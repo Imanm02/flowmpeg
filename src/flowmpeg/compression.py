@@ -160,8 +160,6 @@ class TargetSizeWorkflow:
             str(budget.video_bitrate),
             "-passlogfile",
             "encode-pass",
-            "-t",
-            str(budget.duration),
         )
         first = output(
             self._video(),

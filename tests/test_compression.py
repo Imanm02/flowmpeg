@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from flowmpeg import (
 from flowmpeg.cli import main
 from flowmpeg.compression import _publish
 from flowmpeg.plan import Plan
-from flowmpeg.probe import MediaInfo, parse_probe_data
+from flowmpeg.probe import MediaInfo, parse_probe_data, probe
 from flowmpeg.runner import RunResult
 from flowmpeg.ui.schema_builder import build_ui_schema
 
@@ -44,6 +45,8 @@ def test_size_workflow_builds_without_reading_media() -> None:
     assert budget.reserve_bytes == 100_000
     assert budget.video_bitrate == 1_424_000
     first, second = workflow.plans(budget)
+    assert "-t" not in first.raw_argv()
+    assert "-t" not in second.raw_argv()
     assert "-crf" not in first.raw_argv()
     assert "-pass 1" in first.command()
     assert "-pass 2" in second.command()
@@ -246,3 +249,111 @@ def test_two_pass_target_size_encodes_real_media(
     )
     report = json.loads(capsys.readouterr().out)
     assert 0 < report["actual_bytes"] <= report["budget"]["target_bytes"] == 300_000
+
+
+@pytest.mark.integration
+def test_target_size_keeps_vfr_tail_despite_a_short_duration_estimate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    if ffmpeg is None or ffprobe is None:
+        pytest.skip("FFmpeg and FFprobe are required")
+    source, target = tmp_path / "vfr.mov", tmp_path / "small.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=96x64:rate=10:duration=1",
+            "-vf",
+            r"setpts=if(lt(N\,4)\,N\,2*N-4)",
+            "-vsync",
+            "vfr",
+            "-c:v",
+            "libx264",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    info = probe(source, ffprobe=ffprobe, timeout=10)
+    assert info.format is not None
+    estimate = replace(
+        info,
+        format=replace(info.format, duration=1.3),
+        streams=(replace(info.video_streams[0], duration=1.3),),
+    )
+    monkeypatch.setattr("flowmpeg.compression.probe", lambda *a, **k: estimate)
+    result = shrink_to_size(source, target, target_bytes=200_000).run(
+        ffmpeg=ffmpeg, ffprobe=ffprobe, timeout=20
+    )
+    frames = json.loads(
+        subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_frames",
+                "-show_entries",
+                "frame=best_effort_timestamp_time",
+                "-of",
+                "json",
+                str(target),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        ).stdout
+    )["frames"]
+    assert result.budget is not None and result.budget.duration == 1.3
+    assert result.actual_bytes <= 200_000
+    assert len(frames) == 45
+    assert float(frames[-1]["best_effort_timestamp_time"]) == pytest.approx(
+        44 / 30, abs=0.0001
+    )
+
+
+@pytest.mark.integration
+def test_target_size_does_not_cut_audio_at_the_video_duration(tmp_path: Path) -> None:
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    if ffmpeg is None or ffprobe is None:
+        pytest.skip("FFmpeg and FFprobe are required")
+    source, target = tmp_path / "long-audio.mov", tmp_path / "small.mp4"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=96x64:rate=10:duration=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    original = probe(source, ffprobe=ffprobe, timeout=10)
+    result = shrink_to_size(source, target, target_bytes=200_000).run(
+        ffmpeg=ffmpeg, ffprobe=ffprobe, timeout=20
+    )
+    after = probe(target, ffprobe=ffprobe, timeout=10)
+    assert result.actual_bytes <= 200_000
+    assert original.audio_streams[0].duration is not None
+    assert after.audio_streams[0].duration is not None
+    assert after.audio_streams[0].duration >= original.audio_streams[0].duration - 0.05

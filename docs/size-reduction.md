@@ -483,6 +483,12 @@ first video and, when present, the first audio track, producing 30 FPS H.264
 and AAC. The budget reserves five percent or 64 KiB, whichever is larger,
 for container overhead. Video rate must stay at or above 32 kbit/s.
 
+The reported duration is an estimate used to allocate bitrate, not an end
+time for the encode. Some VFR containers underreport their final presentation
+timestamp, and an audio track can outlast the video track. Both selected
+streams are processed to their ends. A short duration estimate can therefore
+produce an oversized candidate, which is rejected instead of cutting the tail.
+
 If the duration is unknown, the budget is too small, or the source is tagged
 PQ or HLG HDR, the workflow stops with an explanation. Convert HDR to SDR
 explicitly first. If the measured candidate is too large, `TargetSizeError`

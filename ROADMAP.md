@@ -241,6 +241,28 @@ for the tested snapshot and artifact hashes.
   Python-backed Windows command in the installed-package checks. Publish new
   immutable assets with checksums rather than replacing an earlier release.
 
+## Follow-up review
+
+Confirmed bugs from the next review pass:
+
+- [x] Use probed duration for size estimates, not as an encode end time.
+  Keep VFR tails and audio tracks that extend beyond the video track.
+- [ ] Validate runtime input/output aliases and existing outputs against the
+  actual process working directory, and use that directory for audio probes.
+- [ ] Check local HTTP Host and Origin values before serving UI tokens or APIs.
+- [ ] Honor cancellation when the UI process handle is still being handed off.
+- [ ] Apply expected-duration controls to compression progress without changing
+  the bitrate budget or clipping media.
+
+Useful next work, separate from those bugs:
+
+- [ ] Offer a full-file HDR metadata scan for users who need more than the
+  bounded sample. Keep memory bounded and support cancellation and timeouts.
+- [ ] Define saved batch jobs for measured workflows such as `fit-size` and
+  `hdr`, including staged results and per-job failure reporting.
+- [ ] Exercise supported FFmpeg versions in a dedicated integration matrix,
+  instead of depending on one runner's package version.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep full VFR video and longer audio tails in target-size workflows
+
 ## 0.2.0a2
 
 - Added fresh-wheel installation checks to the Windows, macOS, and Linux CI jobs
