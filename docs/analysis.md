@@ -4,6 +4,11 @@ Flowmpeg analysis commands answer questions before an edit starts. They do not
 write media files. I use them to find cut points, check delivery files, and
 choose settings from measured input instead of guessing.
 
+Stopping a local analysis with `Ctrl+C`, a timeout, or an unexpected read error
+requests process-tree cleanup and closes its pipes. A cleanup warning does not
+replace the original failure. Analysis still collects its diagnostic text
+before parsing; long-file resource limits are tracked separately in the roadmap.
+
 ## Choose the report
 
 | Question | Command | Result |

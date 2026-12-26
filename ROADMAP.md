@@ -255,10 +255,11 @@ Confirmed bugs from the next review pass:
   the bitrate budget or clipping media.
 - [x] Keep first frames when contact-sheet or frame-extraction intervals exceed
   the length of a nonempty clip.
-- [ ] Stop and reap analysis processes after interruption or unexpected errors.
+- [x] Stop and reap analysis processes after interruption or unexpected errors.
 - [ ] Reject overflowing JSON numeric controls with normal validation errors.
 - [ ] Reject corrupt artifact ownership markers without starting an encoder.
 - [ ] Make selectable subtitle exports keep working when the source has no audio.
+- [ ] Reject Windows rooted and drive-relative paths in temporary workspaces.
 
 Useful next work, separate from those bugs:
 
@@ -268,6 +269,10 @@ Useful next work, separate from those bugs:
   `hdr`, including staged results and per-job failure reporting.
 - [ ] Exercise supported FFmpeg versions in a dedicated integration matrix,
   instead of depending on one runner's package version.
+- [ ] Parse analysis diagnostics incrementally with explicit resource limits,
+  rather than accumulating all stderr before interpreting events.
+- [ ] Budget mixed-duration audio and video tracks separately to reduce
+  avoidable oversized candidates without clipping either track.
 
 ## Release gates
 

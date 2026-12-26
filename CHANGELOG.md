@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clean up FFmpeg analysis children after interruption and preserve the main error
 - Keep the first and partial-interval samples in sheets and frame extraction
 - Stop UI children cancelled during process startup and clean up failed readers
 - Resolve runtime path checks and audio fallback probes against the process cwd
