@@ -318,6 +318,7 @@ def test_target_size_keeps_vfr_tail_despite_a_short_duration_estimate(
     if ffmpeg is None or ffprobe is None:
         pytest.skip("FFmpeg and FFprobe are required")
     source, target = tmp_path / "vfr.mov", tmp_path / "small.mp4"
+    # Keep synthetic timestamps outside MOV edit-list and frame-reordering rules.
     subprocess.run(
         [
             ffmpeg,
@@ -333,12 +334,38 @@ def test_target_size_keeps_vfr_tail_despite_a_short_duration_estimate(
             "vfr",
             "-c:v",
             "libx264",
+            "-bf",
+            "0",
+            "-use_editlist",
+            "0",
             str(source),
         ],
         check=True,
         capture_output=True,
         timeout=15,
     )
+    original = json.loads(
+        subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_frames",
+                "-show_entries",
+                "frame=best_effort_timestamp_time",
+                "-of",
+                "json",
+                str(source),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        ).stdout
+    )["frames"]
+    assert len(original) == 10
+    assert float(original[-1]["best_effort_timestamp_time"]) == pytest.approx(1.4)
     info = probe(source, ffprobe=ffprobe, timeout=10)
     assert info.format is not None
     estimate = replace(

@@ -411,6 +411,7 @@ def test_shrink_variable_frame_rate_timing(
     fps: int | None,
 ) -> None:
     source, target = tmp_path / "vfr.mov", tmp_path / "small.mp4"
+    # Keep synthetic timestamps outside MOV edit-list and frame-reordering rules.
     _encode(
         tools,
         "-f",
@@ -423,6 +424,10 @@ def test_shrink_variable_frame_rate_timing(
         "vfr",
         "-c:v",
         "libx264",
+        "-bf",
+        "0",
+        "-use_editlist",
+        "0",
         str(source),
     )
     original = [
@@ -430,6 +435,7 @@ def test_shrink_variable_frame_rate_timing(
         for frame in _frames(source, tools)
     ]
     gaps = [round(b - a, 4) for a, b in zip(original, original[1:], strict=False)]
+    assert len(original) == 10 and original[-1] == pytest.approx(1.4)
     assert len(set(gaps)) == 2
     shortcuts.shrink_video(source, target, codec="h264", max_height=48, fps=fps).run(
         ffmpeg=tools[0], timeout=20
