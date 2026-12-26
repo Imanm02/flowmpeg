@@ -828,6 +828,10 @@ selected audio stream.
 ff.contact_sheet("movie.mp4", "sheet.jpg").run()
 ```
 
+Sampling includes time zero. A nonempty clip shorter than five seconds still
+contributes its first frame; unused cells stay black with the default settings.
+The last partial sampling interval is retained too.
+
 ### Change the contact sheet layout
 
 ```python

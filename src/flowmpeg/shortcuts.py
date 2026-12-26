@@ -1656,7 +1656,7 @@ def contact_sheet(
     color: str = "black",
     overwrite: bool = False,
 ) -> Plan:
-    """Sample a video into one fixed-size contact sheet."""
+    """Sample from time zero into one fixed-size contact sheet."""
 
     _positive_integer("columns", columns)
     _positive_integer("rows", rows)
@@ -1667,7 +1667,9 @@ def contact_sheet(
     _nonnegative_integer("margin", margin)
     _nonempty_text("color", color)
     count = columns * rows
-    video = input(source).video().filter("fps", fps=1 / interval)
+    video = (
+        input(source).video().filter("fps", fps=1 / interval, round="up", start_time=0)
+    )
     video = _fit_canvas_video(
         video,
         width=cell_width,

@@ -717,7 +717,7 @@ def test_contact_sheet_samples_and_tiles_frames() -> None:
 
     graph = plan.filter_graph()
     assert graph is not None
-    assert graph.startswith("[0:v:0]fps=fps=0.2")
+    assert graph.startswith("[0:v:0]fps=fps=0.2:round=up:start_time=0")
     assert "tile=layout=3x2:nb_frames=6:padding=4:margin=8:color=black" in graph
 
 
@@ -1825,6 +1825,84 @@ def test_contact_sheet_has_combined_dimensions(
 
     video = probe(target).video_streams[0]
     assert (video.width, video.height) == (70, 54)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("duration", [0.1, 1, 12])
+def test_contact_sheet_keeps_time_zero_and_partial_interval_samples(
+    tmp_path: Path, duration: float
+) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required")
+    source, target = tmp_path / "colours.mov", tmp_path / "sheet.png"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=red:size=64x48:rate=10:duration={duration}",
+            "-vf",
+            "drawbox=color=0x00ff00:t=fill:enable='gte(t,5)',drawbox=color=blue:t=fill:enable='gte(t,10)'",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    shortcuts.contact_sheet(
+        source,
+        target,
+        columns=4,
+        rows=1,
+        interval=5,
+        cell_width=64,
+        cell_height=48,
+        padding=0,
+        margin=0,
+    ).run(ffmpeg=ffmpeg, timeout=10)
+    pixels = subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-i",
+            str(target),
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=10,
+    ).stdout
+    assert len(pixels) == 256 * 48 * 3
+    samples = [
+        tuple(
+            pixels[
+                (24 * 256 + 64 * index + 32) * 3 : (24 * 256 + 64 * index + 32) * 3 + 3
+            ]
+        )
+        for index in range(4)
+    ]
+    expected = (
+        ((255, 0, 0), (0, 255, 0), (0, 0, 255)) if duration == 12 else ((255, 0, 0),)
+    )
+    for actual, colour in zip(samples, expected, strict=False):
+        assert all(
+            abs(component - reference) <= 5
+            for component, reference in zip(actual, colour, strict=True)
+        )
+    assert all(max(pixel) <= 2 for pixel in samples[len(expected) :])
 
 
 @pytest.mark.integration

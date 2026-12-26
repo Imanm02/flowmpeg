@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the first and partial-interval samples in sheets and frame extraction
 - Stop UI children cancelled during process startup and clean up failed readers
 - Resolve runtime path checks and audio fallback probes against the process cwd
 - Reject foreign UI Host and Origin headers before exposing tokens or local data

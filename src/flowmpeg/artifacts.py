@@ -361,7 +361,7 @@ class FrameWorkflow:
         output_fps = (
             self.fps if self.fps is not None else 1 / cast(float, self.interval)
         )
-        video = video.filter("fps", fps=output_fps)
+        video = video.filter("fps", fps=output_fps, round="up", start_time=0)
         if self.width is not None:
             video = scale(video, width=self.width)
         args: tuple[str, ...] = ("-start_number", "1", "-f", "image2")

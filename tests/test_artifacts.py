@@ -199,7 +199,7 @@ def test_frame_plan_names_images_and_sampling(tmp_path: Path) -> None:
     assert Path(plan.outputs[0].destination).name == "frame-%06d.jpg"
     assert "-ss" in argv and argv[argv.index("-ss") + 1] == "3"
     assert "-t" in argv and argv[argv.index("-t") + 1] == "10"
-    assert "fps=fps=0.4" in cast(str, plan.filter_graph())
+    assert "fps=fps=0.4:round=up:start_time=0" in cast(str, plan.filter_graph())
     assert "scale=640:-2" in cast(str, plan.filter_graph())
     assert argv[argv.index("-frames:v") + 1] == "4"
     assert argv[argv.index("-q:v") + 1] == "2"
@@ -216,7 +216,7 @@ def test_frame_plan_accepts_rate_and_png(tmp_path: Path) -> None:
     plan = workflow.plan()
 
     assert Path(plan.outputs[0].destination).name == "frame-%06d.png"
-    assert "fps=fps=2" in cast(str, plan.filter_graph())
+    assert "fps=fps=2:round=up:start_time=0" in cast(str, plan.filter_graph())
     assert "-q:v" not in plan.raw_argv()
 
 
@@ -567,3 +567,80 @@ def test_frame_workflow_runs_on_generated_video(tmp_path: Path) -> None:
     assert len(result.files) == 3
     assert all(Path(path).is_file() for path in result.files)
     assert (tmp_path / "frames" / ".flowmpeg-artifacts.json").is_file()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("duration", "start", "window", "expected"),
+    [
+        (0.1, None, None, ((255, 0, 0),)),
+        (1, None, None, ((255, 0, 0),)),
+        (12, None, None, ((255, 0, 0), (0, 255, 0), (0, 0, 255))),
+        (12, 5, 5.5, ((0, 255, 0), (0, 0, 255))),
+    ],
+)
+def test_frame_sampling_keeps_short_inputs_and_partial_intervals(
+    tmp_path: Path,
+    duration: float,
+    start: float | None,
+    window: float | None,
+    expected: tuple[tuple[int, int, int], ...],
+) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required")
+    source = tmp_path / "colours.mov"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=red:size=64x48:rate=10:duration={duration}",
+            "-vf",
+            "drawbox=color=0x00ff00:t=fill:enable='gte(t,5)',drawbox=color=blue:t=fill:enable='gte(t,10)'",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+    result = frame_sequence(
+        source,
+        tmp_path / "frames",
+        interval=5,
+        start=start,
+        duration=window,
+        image_format="png",
+    ).run(ffmpeg=ffmpeg, timeout=10)
+    assert len(result.files) == len(expected)
+    for filename, colour in zip(result.files, expected, strict=True):
+        pixels = subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-i",
+                filename,
+                "-frames:v",
+                "1",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+                "-",
+            ],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        ).stdout
+        assert len(pixels) == 64 * 48 * 3
+        sample = pixels[(24 * 64 + 32) * 3 : (24 * 64 + 32) * 3 + 3]
+        assert all(
+            abs(actual - reference) <= 5
+            for actual, reference in zip(sample, colour, strict=True)
+        )

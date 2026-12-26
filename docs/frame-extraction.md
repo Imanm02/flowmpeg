@@ -42,6 +42,18 @@ flowmpeg frames animation.mp4 --fps 2 -o animation-reference
 
 `--interval` and `--fps` cannot be combined.
 
+Sampling starts at the beginning of the selected window and keeps a final
+partial interval. A nonempty one-second clip with `--interval 60` still yields
+its first image, rather than failing because no sample was written:
+
+```console
+flowmpeg frames short-demo.mp4 --interval 60 -o short-demo-review
+```
+
+For a normal one-second input, expect one image plus the owned-directory
+marker. The same first-frame rule applies to contact sheets; unused sheet
+cells keep their configured background colour.
+
 | Goal | Option | Effective sample rate |
 |---|---:|---:|
 | One image every minute | `--interval 60` | About 0.0167 fps |
@@ -79,8 +91,8 @@ flowmpeg frames interview.mp4 --interval 5 --max-frames 20 -o first-20-samples
 An estimate before the cap is:
 
 ```text
-estimated count = selected duration * fps
-estimated count = selected duration / interval
+estimated count = ceil(selected duration * fps)
+estimated count = ceil(selected duration / interval)
 ```
 
 These formulas are planning aids, not a replacement for the reported final
