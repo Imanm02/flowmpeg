@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 MAX_DIRECTORY_ENTRIES = 1000
@@ -36,7 +39,7 @@ def list_directory(
 ) -> DirectoryListing:
     """List one local directory without reading file contents."""
 
-    if limit < 1 or limit > MAX_DIRECTORY_ENTRIES:
+    if type(limit) is not int or not 1 <= limit <= MAX_DIRECTORY_ENTRIES:
         raise ValueError("directory limit is out of range")
     path = Path.cwd() if not requested_path else Path(requested_path).expanduser()
     path = path.resolve()
@@ -44,32 +47,31 @@ def list_directory(
         raise ValueError("directory does not exist")
     if not path.is_dir():
         raise ValueError("path is not a directory")
-    children = sorted(
-        path.iterdir(),
-        key=lambda child: (not child.is_dir(), child.name.casefold()),
-    )
     entries: list[FileEntry] = []
-    for child in children[:limit]:
-        try:
-            stat = child.stat()
-            directory = child.is_dir()
-            entries.append(
-                FileEntry(
-                    name=child.name,
-                    path=str(child),
-                    directory=directory,
-                    size=None if directory else stat.st_size,
-                    modified_at=stat.st_mtime,
+    with os.scandir(path) as children:
+        sampled = tuple(islice(children, limit + 1))
+        for child in sampled[:limit]:
+            try:
+                metadata = child.stat()
+                directory = stat.S_ISDIR(metadata.st_mode)
+                entries.append(
+                    FileEntry(
+                        name=child.name,
+                        path=str(path / child.name),
+                        directory=directory,
+                        size=None if directory else metadata.st_size,
+                        modified_at=metadata.st_mtime,
+                    )
                 )
-            )
-        except OSError:
-            continue
+            except OSError:
+                continue
+    entries.sort(key=lambda entry: (not entry.directory, entry.name.casefold()))
     parent = None if path.parent == path else str(path.parent)
     return DirectoryListing(
         path=str(path),
         parent=parent,
         entries=tuple(entries),
-        truncated=len(children) > limit,
+        truncated=len(sampled) > limit,
     )
 
 

@@ -287,7 +287,8 @@ Useful next work, separate from those bugs:
 - [ ] Parse analysis diagnostics incrementally with explicit resource limits,
   rather than accumulating all stderr before interpreting events.
 - [ ] Bound live UI job retention and queue length, not only disk history.
-- [ ] Bound or paginate directory discovery before sorting and stat calls.
+- [x] Bound directory discovery before sorting and stat calls. Inspect at most
+  1,000 children and explain partial listings in the picker.
 - [ ] Limit HTTP header/body read time so incomplete local clients cannot
   retain server threads indefinitely.
 

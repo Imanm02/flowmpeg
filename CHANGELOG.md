@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bound UI directory discovery before sorting or inspecting child metadata
 - Compare autorotated pixel-grid dimensions when validating quality inputs
 - Add delivery playbooks and a runnable upload-copy example with measured JSON data
 - Keep UI path and list values from being parsed as executable or overwrite options

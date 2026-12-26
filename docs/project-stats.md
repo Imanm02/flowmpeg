@@ -17,13 +17,13 @@ source change.
 | Stable error identifiers | 16 | CLI error guide |
 | Stable audit findings | 20 | Media audit |
 | Doctor feature groups | 19 | Doctor requirements |
-| Test function definitions | 765 | `tests/test_*.py` |
-| UI test function definitions | 184 | `tests/test_ui_*.py` |
+| Test function definitions | 768 | `tests/test_*.py` |
+| UI test function definitions | 187 | `tests/test_ui_*.py` |
 | FFmpeg integration tests | 60 | Pytest markers |
 | Documentation pages | 24 | `docs/*.md` |
 | Documented command lines | 657 | Markdown code lines |
-| Completed roadmap items | 160 | `ROADMAP.md` |
-| Open roadmap items | 11 | `ROADMAP.md` |
+| Completed roadmap items | 161 | `ROADMAP.md` |
+| Open roadmap items | 10 | `ROADMAP.md` |
 
 ## Category matrix
 

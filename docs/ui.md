@@ -141,6 +141,14 @@ Select **Browse** beside a path field to open the local path picker. It lists
 names, folder status, size, and modification time. It does not read media file
 contents.
 
+For large folders, discovery stops after the first 1,000 entries returned by
+the filesystem, plus one entry to detect truncation. Only that subset is
+inspected and sorted, with folders first. It is not the first 1,000 names in
+alphabetical order across the whole directory. Unreadable children are skipped.
+When the picker reports a partial listing, type an exact path into the command
+field to select an item outside the displayed subset. No media is deleted or
+changed by browsing.
+
 - Input fields select an existing file or folder.
 - Multi-input fields can collect several selected paths.
 - Output file fields let you choose a folder and enter a new filename.

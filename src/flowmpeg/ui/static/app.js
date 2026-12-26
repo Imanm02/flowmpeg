@@ -613,7 +613,7 @@ function renderFileEntries() {
   if (browser.listing.truncated) {
     const warning = document.createElement("p");
     warning.className = "empty-state";
-    warning.textContent = "Only the first 1000 entries are shown.";
+    warning.textContent = "This folder has more than 1000 entries. Only the first 1000 found by the system are considered, then sorted. Enter a full path for a file not shown here.";
     elements.fileEntries.append(warning);
   }
 }
