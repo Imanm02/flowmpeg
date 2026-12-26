@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import cast
@@ -11,6 +12,11 @@ from flowmpeg.ui.application import UiApplication
 from flowmpeg.ui.config import UiAddress
 from flowmpeg.ui.http_types import ApiResponse, json_response
 from flowmpeg.ui.request_data import MAX_JSON_BYTES
+
+_LOOPBACK_AUTHORITY = re.compile(
+    r"(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?",
+    re.IGNORECASE | re.ASCII,
+)
 
 
 class UiHttpServer(ThreadingHTTPServer):
@@ -49,11 +55,15 @@ class UiRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         """Serve an application GET route."""
 
+        if not self._accept_request_origin():
+            return
         self._send(self._application.handle("GET", urlsplit(self.path).path))
 
     def do_POST(self) -> None:
         """Serve an application POST route with a bounded body."""
 
+        if not self._accept_request_origin(check_origin=True):
+            return
         raw_length = self.headers.get("Content-Length")
         try:
             length = int(raw_length or "0")
@@ -83,6 +93,36 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         )
         self._send(response)
 
+    def _accept_request_origin(self, *, check_origin: bool = False) -> bool:
+        """Reject foreign authorities before exposing a token or reading a body."""
+
+        hosts = self.headers.get_all("Host", [])
+        port = cast(UiHttpServer, self.server).bound_address.port
+        authority = _loopback_authority(hosts[0], port) if len(hosts) == 1 else None
+        if authority is None:
+            self._reject_origin(
+                "invalid-host", "Host must identify this loopback server"
+            )
+            return False
+        if check_origin:
+            origins = self.headers.get_all("Origin", [])
+            if origins and (
+                len(origins) != 1 or _http_origin(origins[0], port) != authority
+            ):
+                self._reject_origin(
+                    "invalid-origin", "Origin must match this local page"
+                )
+                return False
+        return True
+
+    def _reject_origin(self, code: str, message: str) -> None:
+        self.close_connection = True
+        self._send(
+            json_response(
+                {"error": code, "message": message}, status=403
+            ).with_security_headers()
+        )
+
     def _send(self, response: ApiResponse) -> None:
         self.send_response(response.status)
         self.send_header("Content-Type", response.content_type)
@@ -102,6 +142,22 @@ def create_server(address: UiAddress, application: UiApplication) -> UiHttpServe
 
     server_type = UiHttpServerV6 if address.host == "::1" else UiHttpServer
     return server_type(address, application)
+
+
+def _loopback_authority(value: str, bound_port: int) -> tuple[str, int] | None:
+    match = _LOOPBACK_AUTHORITY.fullmatch(value)
+    if match is None:
+        return None
+    host, raw_port = match.groups()
+    port = 80 if raw_port is None else int(raw_port)
+    return (host.lower(), port) if port == bound_port else None
+
+
+def _http_origin(value: str, bound_port: int) -> tuple[str, int] | None:
+    scheme, separator, authority = value.partition("://")
+    if separator != "://" or scheme.lower() != "http":
+        return None
+    return _loopback_authority(authority, bound_port)
 
 
 __all__ = ["UiHttpServer", "UiRequestHandler", "create_server"]

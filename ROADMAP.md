@@ -249,7 +249,7 @@ Confirmed bugs from the next review pass:
   Keep VFR tails and audio tracks that extend beyond the video track.
 - [ ] Validate runtime input/output aliases and existing outputs against the
   actual process working directory, and use that directory for audio probes.
-- [ ] Check local HTTP Host and Origin values before serving UI tokens or APIs.
+- [x] Check local HTTP Host and Origin values before serving UI tokens or APIs.
 - [ ] Honor cancellation when the UI process handle is still being handed off.
 - [ ] Apply expected-duration controls to compression progress without changing
   the bitrate budget or clipping media.

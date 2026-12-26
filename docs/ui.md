@@ -269,6 +269,14 @@ asks for reduced motion.
 
 ## Local security model
 
+The HTTP server accepts only `localhost`, `127.0.0.1`, or `[::1]` with its
+actual bound port in the Host header. It rejects missing, duplicate, malformed,
+and foreign Host values before serving the launch token or local API data.
+For state-changing requests, a provided Origin must match that local page's
+authority. The launch token is still required. Non-browser clients may omit
+Origin, but must send a valid local Host and the token for protected actions.
+Custom hostnames and reverse-proxy origins are not supported.
+
 The UI is intended for the computer that started it.
 
 - The server accepts only `127.0.0.1`, `localhost`, or `::1`.

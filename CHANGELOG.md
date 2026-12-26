@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reject foreign UI Host and Origin headers before exposing tokens or local data
 - Keep full VFR video and longer audio tails in target-size workflows
 
 ## 0.2.0a2
