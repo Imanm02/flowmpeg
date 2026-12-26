@@ -189,6 +189,11 @@ Select **Cancel job** to stop a queued job or the running process tree. The
 latest command output is kept in the job card. Output storage is bounded so a
 long FFmpeg log cannot grow the browser session without limit.
 
+Cancellation also covers process startup. If the child handle becomes
+available after cancellation was requested, that child is stopped and reaped
+before the job finishes. A pipe-read failure also cleans up a running child;
+the card is not merely marked failed while the encoder keeps working.
+
 **Clear finished** removes completed and interrupted job records from memory
 and saved history. It does not delete output media files.
 

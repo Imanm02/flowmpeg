@@ -1,8 +1,25 @@
 import threading
+from io import StringIO
 
 import pytest
 
 from flowmpeg.ui.jobs import BoundedOutput, JobManager, JobStatus, UiJob
+
+
+class _FakeProcess:
+    def __init__(self, stdout: StringIO) -> None:
+        self.stdout = stdout
+        self.returncode: int | None = None
+        self.wait_calls = 0
+
+    def poll(self) -> int | None:
+        return self.returncode
+
+    def wait(self, timeout: float | None = None) -> int:
+        del timeout
+        self.wait_calls += 1
+        assert self.returncode is not None, "The child must be stopped before waiting"
+        return self.returncode
 
 
 def test_ui_job_starts_in_the_queue() -> None:
@@ -171,5 +188,77 @@ def test_ui_job_manager_clears_only_finished_jobs() -> None:
         assert manager.clear_finished() == 1
         assert manager.get(queued.id) is None
         assert manager.clear_finished() == 0
+    finally:
+        manager.close()
+
+
+def test_ui_cancellation_during_popen_handoff_stops_the_new_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    process = _FakeProcess(StringIO("child output"))
+    stopped: list[_FakeProcess] = []
+
+    def popen(*args: object, **kwargs: object) -> _FakeProcess:
+        del args, kwargs
+        entered.set()
+        assert release.wait(timeout=2)
+        return process
+
+    def stop(child: _FakeProcess, grace: float) -> bool:
+        assert child is process and grace == 2.0
+        stopped.append(child)
+        child.returncode = -15
+        return True
+
+    monkeypatch.setattr("flowmpeg.ui.jobs.subprocess.Popen", popen)
+    monkeypatch.setattr("flowmpeg.ui.jobs.stop_process_tree", stop)
+    manager = JobManager()
+    try:
+        queued = manager.start(("errors",), "flowmpeg errors")
+        assert entered.wait(timeout=2)
+        assert manager.cancel(queued.id) is True
+        release.set()
+        finished = manager.wait(queued.id, timeout=2)
+        assert finished.status is JobStatus.CANCELLED
+        assert finished.returncode == -15
+        assert finished.output == ""
+        assert stopped == [process]
+        assert process.wait_calls == 1
+        assert process.stdout.closed
+    finally:
+        release.set()
+        manager.close()
+
+
+def test_ui_output_read_failure_stops_the_child_and_closes_its_pipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class UnreadableOutput(StringIO):
+        def read(self, size: int | None = -1) -> str:
+            del size
+            raise OSError("child output could not be read")
+
+    process = _FakeProcess(UnreadableOutput())
+    stopped: list[_FakeProcess] = []
+
+    def stop(child: _FakeProcess, grace: float) -> bool:
+        assert grace == 2.0
+        stopped.append(child)
+        child.returncode = -15
+        return True
+
+    monkeypatch.setattr("flowmpeg.ui.jobs.subprocess.Popen", lambda *a, **k: process)
+    monkeypatch.setattr("flowmpeg.ui.jobs.stop_process_tree", stop)
+    manager = JobManager()
+    try:
+        queued = manager.start(("errors",), "flowmpeg errors")
+        finished = manager.wait(queued.id, timeout=2)
+        assert finished.status is JobStatus.FAILED
+        assert finished.output == "child output could not be read"
+        assert stopped == [process]
+        assert process.wait_calls == 1
+        assert process.stdout.closed
     finally:
         manager.close()

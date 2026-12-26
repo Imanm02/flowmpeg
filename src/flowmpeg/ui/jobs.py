@@ -308,6 +308,9 @@ class JobManager:
         self._persist()
 
     def _run_process(self, job: UiJob) -> int:
+        with job.lock:
+            if job.cancel_requested:
+                return 130
         process = subprocess.Popen(
             (sys.executable, "-m", "flowmpeg", *job.arguments),
             stdin=subprocess.DEVNULL,
@@ -323,7 +326,11 @@ class JobManager:
         output = BoundedOutput()
         with job.lock:
             job.process = process
+            cancelled_at_handoff = job.cancel_requested
         try:
+            if cancelled_at_handoff:
+                stop_process_tree(process, 2.0)
+                return process.wait(timeout=2.0)
             if process.stdout is None:
                 raise RuntimeError("job output pipe is unavailable")
             while True:
@@ -335,8 +342,17 @@ class JobManager:
                     job.output = output.value
             return process.wait()
         finally:
-            with job.lock:
-                job.process = None
+            try:
+                if process.poll() is None:
+                    stop_process_tree(process, 2.0)
+                    process.wait(timeout=2.0)
+            finally:
+                try:
+                    if process.stdout is not None:
+                        process.stdout.close()
+                finally:
+                    with job.lock:
+                        job.process = None
 
 
 __all__ = [
