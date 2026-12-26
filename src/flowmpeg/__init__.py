@@ -22,12 +22,14 @@ from flowmpeg.audit import (
     audit_media,
 )
 from flowmpeg.batch import (
+    BatchEntry,
     BatchItemResult,
     BatchJob,
     BatchResult,
     BatchStatus,
     BatchWorkspace,
     CancellationToken,
+    WorkflowJob,
     run_batch,
 )
 from flowmpeg.black import BlackInterval, BlackReport, detect_black
@@ -163,6 +165,8 @@ __all__ = [
     "ExecutionError",
     "Expression",
     "FlowmpegError",
+    "WorkflowJob",
+    "BatchEntry",
     "QualitySpan",
     "HdrMetadataReport",
     "scan_hdr_metadata",

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "jobs": [
+    {
+      "name": "Meeting attachment",
+      "command": ["fit-size", "meeting.mov", "--target-mb", "24", "--audio-kbps", "64", "-o", "meeting-upload.mp4"],
+      "timeout": 1800
+    },
+    {
+      "name": "Silent support demo",
+      "command": ["fit-size", "support-demo.mov", "--target-mb", "9", "--fps", "15", "--no-audio", "-o", "support-demo-upload.mp4"],
+      "timeout": 1800
+    }
+  ]
+}

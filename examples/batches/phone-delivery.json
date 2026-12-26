@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "jobs": [
+    {
+      "name": "SDR working copy",
+      "command": ["hdr", "phone-hdr.mov", "--policy", "sdr", "--full-scan", "--max-height", "1080", "--crf", "22", "-o", "phone-sdr.mp4"],
+      "timeout": 1800
+    },
+    {
+      "name": "Size-checked upload",
+      "command": ["fit-size", "phone-sdr.mp4", "--target-mb", "24", "--max-height", "1080", "-o", "phone-upload.mp4"],
+      "timeout": 1800
+    }
+  ]
+}

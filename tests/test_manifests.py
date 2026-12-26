@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from flowmpeg import GraphError, load_batch_manifest, probe
+from flowmpeg import BatchJob, GraphError, load_batch_manifest, probe
 from flowmpeg.cli import main
 
 
@@ -28,6 +28,7 @@ def test_manifest_resolves_paths_relative_to_itself(tmp_path: Path) -> None:
         },
     )
     (job,) = load_batch_manifest(path)
+    assert isinstance(job, BatchJob)
     assert job.name == "Phone"
     assert job.timeout == 30
     assert job.plan.outputs[0].destination == str(tmp_path / "small.mp4")

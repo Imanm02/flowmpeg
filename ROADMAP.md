@@ -273,7 +273,7 @@ Useful next work, separate from those bugs:
 
 - [x] Offer a full-file HDR metadata scan for users who need more than the
   bounded sample. Keep memory bounded and support cancellation and timeouts.
-- [ ] Define saved batch jobs for measured workflows such as `fit-size` and
+- [x] Define saved batch jobs for measured workflows such as `fit-size` and
   `hdr`, including staged results and per-job failure reporting.
 - [x] Budget mixed-duration audio and video tracks separately to reduce
   avoidable oversized candidates without clipping either track.

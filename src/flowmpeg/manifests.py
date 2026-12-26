@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from flowmpeg.batch import BatchJob
+from flowmpeg.batch import BatchEntry, BatchJob, WorkflowJob, job_outputs
 from flowmpeg.catalog import MANIFEST_COMMANDS, command_spec
 from flowmpeg.errors import GraphError
 from flowmpeg.pathing import local_path
@@ -30,11 +30,12 @@ _EXECUTION_FLAGS = frozenset(
         "--overwrite",
         "--timeout",
         "--expected-duration",
+        "--json",
     }
 )
 
 
-def load_batch_manifest(path: str | os.PathLike[str]) -> tuple[BatchJob, ...]:
+def load_batch_manifest(path: str | os.PathLike[str]) -> tuple[BatchEntry, ...]:
     """Validate a version-one manifest and build plans without starting tools."""
 
     source = Path(path).resolve()
@@ -60,14 +61,14 @@ def load_batch_manifest(path: str | os.PathLike[str]) -> tuple[BatchJob, ...]:
     return jobs
 
 
-def _validate_destinations(jobs: tuple[BatchJob, ...]) -> None:
+def _validate_destinations(jobs: tuple[BatchEntry, ...]) -> None:
     paths: set[str] = set()
     files: set[tuple[int, int]] = set()
     for job in jobs:
-        for output in job.plan.outputs:
-            path = local_path(output.destination)
+        for destination in job_outputs(job):
+            path = local_path(destination)
             identity = (
-                output.destination
+                destination
                 if path is None
                 else os.path.normcase(os.path.realpath(path))
             )
@@ -98,8 +99,13 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def _build_job(entry: object, root: Path) -> BatchJob:
-    from flowmpeg.cli import _build_media_plan, build_parser
+def _build_job(entry: object, root: Path) -> BatchEntry:
+    from flowmpeg.cli import (
+        _build_hdr_workflow,
+        _build_media_plan,
+        _build_size_workflow,
+        build_parser,
+    )
 
     if not isinstance(entry, dict) or set(entry) - {"name", "command", "timeout"}:
         raise GraphError("Batch jobs accept only name, command, and timeout")
@@ -123,14 +129,23 @@ def _build_job(entry: object, root: Path) -> BatchJob:
             args = build_parser().parse_args(arguments)
     except SystemExit as error:
         raise GraphError("Batch job has invalid command arguments") from error
-    for field in (*args.positionals, "output"):
+    measured = spec.name in {"shrink-to-size", "shrink-hdr"}
+    fields = ("source", "output") if measured else (*args.positionals, "output")
+    for field in fields:
         value = getattr(args, field)
         if not isinstance(value, str):
             raise GraphError("Batch manifest paths must be strings")
         if "://" not in value and not value.startswith("file:"):
             setattr(args, field, str(root / value))
-    plan, duration = _build_media_plan(args)
     try:
+        if measured:
+            workflow = (
+                _build_hdr_workflow(args)
+                if spec.name == "shrink-hdr"
+                else _build_size_workflow(args)
+            )
+            return WorkflowJob(name, workflow, timeout=entry.get("timeout"))
+        plan, duration = _build_media_plan(args)
         return BatchJob(
             name, plan, expected_duration=duration, timeout=entry.get("timeout")
         )

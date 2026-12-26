@@ -192,9 +192,10 @@ flowmpeg manifest delivery-jobs.json --json
 Paths resolve beside the manifest, not wherever the shell happens to be.
 Jobs run in order, and completed outputs remain if a later job fails.
 Destinations must be distinct, and existing files are protected by default.
-This CRF chat copy has no promised byte cap. Version-one manifests do not
-accept `fit-size` or `hdr`; run those workflows separately rather than placing
-unsupported commands into a manifest. See [batch jobs](batch-jobs.md).
+This CRF chat copy has no promised byte cap. Version-one manifests also accept
+`fit-size` and `hdr` when a measured delivery is needed. See the ready
+[HDR delivery manifest](../examples/batches/phone-delivery.json) and the
+[measured batch guide](batch-jobs.md#save-measured-delivery-workflows).
 
 ## Hand off a local UI session without restarting old work
 

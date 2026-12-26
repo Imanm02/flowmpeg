@@ -12,6 +12,7 @@ from typing import cast
 import pytest
 
 import flowmpeg
+from flowmpeg.batch import job_outputs
 from flowmpeg.compression import CompressionResult, SizeBudget
 from flowmpeg.runner import RunResult
 
@@ -186,7 +187,7 @@ def test_delivery_playbook_manifest_builds_from_its_documented_json(
     path.write_text(manifest, encoding="utf-8")
     jobs = flowmpeg.load_batch_manifest(path)
     assert [job.name for job in jobs] == ["Chat copy", "Review audio"]
-    assert [Path(job.plan.outputs[0].destination).name for job in jobs] == [
+    assert [Path(job_outputs(job)[0]).name for job in jobs] == [
         "meeting-chat.mp4",
         "meeting-review.mp3",
     ]

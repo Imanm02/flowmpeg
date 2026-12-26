@@ -22,6 +22,8 @@ class CommandSpec:
 
 MANIFEST_COMMANDS = frozenset(
     {
+        "shrink-to-size",
+        "shrink-hdr",
         "transcode",
         "shrink-video",
         "trim",

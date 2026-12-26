@@ -34,7 +34,8 @@ is in a different directory. All jobs are validated before the first encode.
 Dry runs build commands without reading media or creating outputs.
 
 Supported commands are `transcode`, `shrink-video`, `trim`, `resize`,
-`extract-audio`, `remux`, `compress-audio`, and `normalize-loudness`, including
+`extract-audio`, `remux`, `compress-audio`, `normalize-loudness`, `shrink-to-size`,
+and `shrink-hdr`, including
 their aliases. Setup, browser startup, and nested manifests are not job types.
 `doctor --command run-manifest` checks the default capabilities for all of
 these operations. Check an individual operation when using fewer formats.
@@ -60,6 +61,61 @@ out of it and review files received from someone else before execution.
 
 Python callers can load the same validated plans with
 `flowmpeg.load_batch_manifest("jobs.json")`, then pass them to `run_batch`.
+
+### Save measured delivery workflows
+
+I keep an HDR-to-SDR delivery and its size-checked upload as two ordered jobs.
+The ready manifest is [phone-delivery.json](../examples/batches/phone-delivery.json).
+Copy it beside a camera file named `phone-hdr.mov`, or edit that input name:
+
+```console
+flowmpeg manifest phone-delivery.json --dry-run --json
+flowmpeg manifest phone-delivery.json --json
+```
+
+The first job makes `phone-sdr.mp4` after a full metadata scan. The second reads
+that intermediate and publishes `phone-upload.mp4` only if it meets the
+24,000,000 byte limit. This is two lossy encodes; run the second stage only
+when a size cap is required, and keep the original. Both outputs need distinct
+names. A failed first job skips the dependent second job by default.
+
+For independent attachments, [upload-deliveries.json](../examples/batches/upload-deliveries.json)
+uses a 24 MB meeting target and a silent, 15 FPS support demo under 9 MB:
+
+```console
+flowmpeg manifest upload-deliveries.json --dry-run
+flowmpeg manifest upload-deliveries.json --continue-on-error --json
+```
+
+The manifests in the repository resolve media beside their own location.
+Copy them to a media folder or edit their paths before encoding. Inspect the
+preview first; the example files do not include camera recordings.
+
+Ordinary plan jobs still have a finalized command in dry-run JSON. Measured
+jobs instead have `command: null` and an `explanation`, since source-dependent
+bitrates and metadata have not been probed yet. Dry runs do not invent them.
+The per-job timeout includes all probes, scans, passes, and publication checks
+for that workflow. An outer `--timeout` overrides every per-job value, not the
+total batch wall-clock time.
+
+| Result field | Measured workflow meaning |
+|---|---|
+| `actual_bytes` | Published bytes after success, or rejected candidate bytes for a size failure |
+| `target_bytes` | Size-workflow cap when known |
+| `hdr_policy` | HDR policy after a successful HDR job |
+| `published` | `true` after success, `false` for known pre-publication cancellation or size rejection, otherwise `null` when not established |
+| `error_type` | Typed reason for failure, such as `TargetSizeError` |
+
+The candidate stays in the workflow's owned temporary folder until publication.
+Rejection cleans that folder and leaves an existing destination unchanged.
+Completed earlier outputs remain after a later failure. There is no automatic
+retry, resume, or rollback of the whole batch.
+
+Python callers can mix `BatchJob(name, plan)` with `WorkflowJob(name, workflow)`
+in `run_batch`. Both support per-job timeouts, progress estimates, and shared
+`CancellationToken` handling. Measured jobs use the workflow's default progress
+interval, stderr limit, and termination grace; nondefault values for those
+three advanced batch controls are rejected when measured jobs are present.
 
 ## Convert folders
 

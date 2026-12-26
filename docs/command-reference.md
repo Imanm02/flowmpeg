@@ -27,7 +27,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 
 | Command | Aliases | Input | Output | Tags | Doctor group | Exact needs |
 |---|---|---|---|---|---|---|
-| `run-manifest` | `manifest` | JSON manifest | media | `creator` | none | `encoder:aac`, `encoder:libmp3lame`, `encoder:libopus`, `encoder:libx264`, `encoder:libx265`, `encoder:pcm_s16le`, `filter:acompressor`, `filter:aresample`, `filter:asetpts`, `filter:atrim`, `filter:fps`, `filter:loudnorm`, `filter:scale`, `filter:setpts`, `filter:trim`, `muxer:matroska`, `muxer:mp3`, `muxer:mp4`, `muxer:wav` |
+| `run-manifest` | `manifest` | JSON manifest | media | `creator` | none | `encoder:aac`, `encoder:libmp3lame`, `encoder:libopus`, `encoder:libx264`, `encoder:libx265`, `encoder:pcm_s16le`, `filter:acompressor`, `filter:aresample`, `filter:asetpts`, `filter:atrim`, `filter:format`, `filter:fps`, `filter:loudnorm`, `filter:scale`, `filter:setpts`, `filter:sidedata`, `filter:tonemap`, `filter:trim`, `filter:zscale`, `muxer:matroska`, `muxer:mp3`, `muxer:mp4`, `muxer:null`, `muxer:wav` |
 | `watermark` | `mark` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:overlay`, `muxer:mp4` |
 | `join-matching` | `join` | media | media | `creator`, `archive` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:asetpts`, `filter:concat`, `filter:setpts`, `muxer:mp4` |
 | `join-normalized` | `join-any`, `normalize-join` | two or more media files | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:aformat`, `filter:aresample`, `filter:asetpts`, `filter:concat`, `filter:fps`, `filter:pad`, `filter:scale`, `filter:setpts`, `filter:setsar`, `muxer:mp4` |

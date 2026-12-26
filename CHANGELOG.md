@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run staged size and HDR workflows in saved batches with per-job measurements
+- Add ready HDR delivery and independent upload batch manifests
 - Report observed quality frame counts, timestamp spans, and sample aspect ratios
 - Reject mismatched non-square-pixel quality inputs instead of guessing geometry
 - Add full-file HDR metadata inspection and an opt-in pre-encode full scan

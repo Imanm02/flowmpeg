@@ -13,8 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Literal, TypeAlias
 
+from flowmpeg.compression import TargetSizeError, TargetSizeWorkflow
 from flowmpeg.diagnostics import redact_text
 from flowmpeg.errors import FlowmpegError, JobCancelledError
+from flowmpeg.hdr import HdrWorkflow
 from flowmpeg.plan import Plan
 from flowmpeg.progress import Progress
 
@@ -46,6 +48,35 @@ class BatchJob:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkflowJob:
+    """A named staged compression workflow with per-job execution controls."""
+
+    name: str
+    workflow: TargetSizeWorkflow | HdrWorkflow
+    expected_duration: float | None = None
+    timeout: float | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Batch job names cannot be empty")
+        if not isinstance(self.workflow, TargetSizeWorkflow | HdrWorkflow):
+            raise TypeError("Workflow jobs require a compression workflow")
+        _optional_positive("Expected duration", self.expected_duration)
+        _optional_positive("Timeout", self.timeout)
+
+
+BatchEntry: TypeAlias = BatchJob | WorkflowJob
+
+
+def job_outputs(job: BatchEntry) -> tuple[str, ...]:
+    """Return final destinations, never temporary workflow candidates."""
+
+    if isinstance(job, BatchJob):
+        return tuple(value.destination for value in job.plan.outputs)
+    return (job.workflow.destination,)
+
+
+@dataclass(frozen=True, slots=True)
 class BatchItemResult:
     """The final state of one named batch job."""
 
@@ -55,6 +86,10 @@ class BatchItemResult:
     outputs: tuple[str, ...] = ()
     error: str | None = None
     error_type: str | None = None
+    actual_bytes: int | None = None
+    target_bytes: int | None = None
+    hdr_policy: str | None = None
+    published: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,14 +218,14 @@ class BatchWorkspace:
 
 
 def run_batch(
-    jobs: Iterable[BatchJob],
+    jobs: Iterable[BatchEntry],
     *,
     ffmpeg: str = "ffmpeg",
     ffprobe: str = "ffprobe",
     probe_timeout: float | None = 10.0,
     token: CancellationToken | None = None,
     continue_on_error: bool = False,
-    on_progress: Callable[[BatchJob, Progress], None] | None = None,
+    on_progress: Callable[[BatchEntry, Progress], None] | None = None,
     on_item: Callable[[BatchItemResult], None] | None = None,
     progress_interval: float = 0.5,
     stderr_limit: int = 128_000,
@@ -209,6 +244,12 @@ def run_batch(
         raise TypeError("Batch progress callback must be callable")
     if on_item is not None and not callable(on_item):
         raise TypeError("Batch item callback must be callable")
+    if any(isinstance(job, WorkflowJob) for job in values) and (
+        progress_interval != 0.5 or stderr_limit != 128_000 or termination_grace != 2.0
+    ):
+        raise ValueError(
+            "Workflow jobs use the default progress interval, stderr limit, and termination grace"
+        )
 
     started = time.monotonic()
     items: list[BatchItemResult] = []
@@ -217,25 +258,45 @@ def run_batch(
             items.extend(_remaining(values[index:], "cancelled", on_item))
             break
 
-        def report(progress: Progress, current: BatchJob = job) -> None:
+        def report(progress: Progress, current: BatchEntry = job) -> None:
             if on_progress is not None:
                 on_progress(current, progress)
 
         job_started = time.monotonic()
         try:
-            result = job.plan.run(
-                ffmpeg=ffmpeg,
-                ffprobe=ffprobe,
-                probe_timeout=probe_timeout,
-                cwd=job.cwd,
-                cancelled=cancellation.is_cancelled,
-                on_progress=report if on_progress is not None else None,
-                expected_duration=job.expected_duration,
-                timeout=job.timeout,
-                progress_interval=progress_interval,
-                stderr_limit=stderr_limit,
-                termination_grace=termination_grace,
-            )
+            actual_bytes = None
+            target_bytes = None
+            hdr_policy = None
+            if isinstance(job, BatchJob):
+                result = job.plan.run(
+                    ffmpeg=ffmpeg,
+                    ffprobe=ffprobe,
+                    probe_timeout=probe_timeout,
+                    cwd=job.cwd,
+                    cancelled=cancellation.is_cancelled,
+                    on_progress=report if on_progress is not None else None,
+                    expected_duration=job.expected_duration,
+                    timeout=job.timeout,
+                    progress_interval=progress_interval,
+                    stderr_limit=stderr_limit,
+                    termination_grace=termination_grace,
+                )
+            else:
+                measured = job.workflow.run(
+                    ffmpeg=ffmpeg,
+                    ffprobe=ffprobe,
+                    probe_timeout=probe_timeout,
+                    cancelled=cancellation.is_cancelled,
+                    on_progress=report if on_progress is not None else None,
+                    expected_duration=job.expected_duration,
+                    timeout=job.timeout,
+                )
+                result = measured.encoding
+                actual_bytes = measured.actual_bytes
+                if isinstance(job.workflow, TargetSizeWorkflow):
+                    target_bytes = job.workflow.target_bytes
+                else:
+                    hdr_policy = job.workflow.policy
         except JobCancelledError as error:
             item = BatchItemResult(
                 job.name,
@@ -243,6 +304,7 @@ def run_batch(
                 time.monotonic() - job_started,
                 error=redact_text(str(error)),
                 error_type=type(error).__name__,
+                published=False if isinstance(job, WorkflowJob) else None,
             )
             items.append(item)
             _notify(on_item, item)
@@ -255,6 +317,15 @@ def run_batch(
                 time.monotonic() - job_started,
                 error=redact_text(str(error)),
                 error_type=type(error).__name__,
+                actual_bytes=error.actual_bytes
+                if isinstance(error, TargetSizeError)
+                else None,
+                target_bytes=error.requested_bytes
+                if isinstance(error, TargetSizeError)
+                else None,
+                published=False
+                if isinstance(job, WorkflowJob) and isinstance(error, TargetSizeError)
+                else None,
             )
             items.append(item)
             _notify(on_item, item)
@@ -265,8 +336,14 @@ def run_batch(
             item = BatchItemResult(
                 job.name,
                 "completed",
-                result.elapsed,
+                time.monotonic() - job_started
+                if isinstance(job, WorkflowJob)
+                else result.elapsed,
                 result.outputs,
+                actual_bytes=actual_bytes,
+                target_bytes=target_bytes,
+                hdr_policy=hdr_policy,
+                published=True if isinstance(job, WorkflowJob) else None,
             )
             items.append(item)
             _notify(on_item, item)
@@ -275,11 +352,16 @@ def run_batch(
 
 
 def _remaining(
-    jobs: Iterable[BatchJob],
+    jobs: Iterable[BatchEntry],
     status: Literal["cancelled", "skipped"],
     callback: Callable[[BatchItemResult], None] | None = None,
 ) -> list[BatchItemResult]:
-    items = [BatchItemResult(job.name, status) for job in jobs]
+    items = [
+        BatchItemResult(
+            job.name, status, published=False if isinstance(job, WorkflowJob) else None
+        )
+        for job in jobs
+    ]
     for item in items:
         _notify(callback, item)
     return items
@@ -293,11 +375,11 @@ def _notify(
         callback(item)
 
 
-def _validate_jobs(jobs: tuple[BatchJob, ...]) -> None:
+def _validate_jobs(jobs: tuple[BatchEntry, ...]) -> None:
     if not jobs:
         raise ValueError("Batches require at least one job")
-    if not all(isinstance(job, BatchJob) for job in jobs):
-        raise TypeError("Batches require BatchJob values")
+    if not all(isinstance(job, BatchJob | WorkflowJob) for job in jobs):
+        raise TypeError("Batches require BatchJob or WorkflowJob values")
     names = [job.name for job in jobs]
     if len(set(names)) != len(names):
         raise ValueError("Batch job names must be unique")
@@ -317,6 +399,9 @@ def _optional_positive(name: str, value: float | None) -> None:
 __all__ = [
     "BatchItemResult",
     "BatchJob",
+    "WorkflowJob",
+    "BatchEntry",
+    "job_outputs",
     "BatchResult",
     "BatchStatus",
     "BatchWorkspace",

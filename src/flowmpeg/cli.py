@@ -34,11 +34,17 @@ from flowmpeg.audit import (
     MediaAudit,
     audit_media,
 )
-from flowmpeg.batch import BatchJob, BatchResult, run_batch
+from flowmpeg.batch import (
+    BatchEntry,
+    BatchJob,
+    BatchResult,
+    job_outputs,
+    run_batch,
+)
 from flowmpeg.black import BlackReport, detect_black
 from flowmpeg.catalog import CATEGORIES, COMMAND_CATALOG, TAGS, command_spec
 from flowmpeg.comparison import MediaComparison, MediaSummary, compare_media
-from flowmpeg.compression import shrink_to_size
+from flowmpeg.compression import TargetSizeWorkflow, shrink_to_size
 from flowmpeg.crop_detection import CropReport, detect_crop
 from flowmpeg.demo import generate_demo_media
 from flowmpeg.diagnostics import display_argv, redact_text
@@ -54,7 +60,7 @@ from flowmpeg.errors import (
     OutputExistsError,
     ProbeError,
 )
-from flowmpeg.hdr import shrink_hdr
+from flowmpeg.hdr import HdrWorkflow, shrink_hdr
 from flowmpeg.hdr_scan import scan_hdr_metadata
 from flowmpeg.loudness import LoudnessMeasurement, measure_loudness
 from flowmpeg.manifests import load_batch_manifest
@@ -3311,8 +3317,8 @@ def _compression_execution_details(args: argparse.Namespace) -> str:
     )
 
 
-def _run_hdr_compression(args: argparse.Namespace) -> int:
-    workflow = shrink_hdr(
+def _build_hdr_workflow(args: argparse.Namespace) -> HdrWorkflow:
+    return shrink_hdr(
         args.source,
         args.output,
         policy=args.policy,
@@ -3324,6 +3330,10 @@ def _run_hdr_compression(args: argparse.Namespace) -> int:
         overwrite=args.overwrite,
         full_scan=args.full_scan,
     )
+
+
+def _run_hdr_compression(args: argparse.Namespace) -> int:
+    workflow = _build_hdr_workflow(args)
     if args.explain or args.dry_run:
         print(workflow.explain(args.ffmpeg))
         print(_compression_execution_details(args))
@@ -3361,11 +3371,11 @@ def _run_hdr_compression(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_target_size(args: argparse.Namespace) -> int:
+def _build_size_workflow(args: argparse.Namespace) -> TargetSizeWorkflow:
     target_mb = cast(float, args.target_mb)
     if target_mb > (2**63 - 1) / 1_000_000:
         raise GraphError("Target MB exceeds the supported byte limit")
-    workflow = shrink_to_size(
+    return shrink_to_size(
         args.source,
         args.output,
         target_bytes=int(target_mb * 1_000_000),
@@ -3375,6 +3385,10 @@ def _run_target_size(args: argparse.Namespace) -> int:
         include_audio=args.include_audio,
         overwrite=args.overwrite,
     )
+
+
+def _run_target_size(args: argparse.Namespace) -> int:
+    workflow = _build_size_workflow(args)
     if args.explain or args.dry_run:
         print(workflow.explain(args.ffmpeg))
         print(_compression_execution_details(args))
@@ -3481,7 +3495,7 @@ def _run_batch_shrink(args: argparse.Namespace) -> int:
 
 def _run_batch_jobs(
     args: argparse.Namespace,
-    jobs: tuple[BatchJob, ...],
+    jobs: tuple[BatchEntry, ...],
     *,
     output_dir: Path | None,
     overwrite: bool,
@@ -3705,12 +3719,12 @@ def _prepare_batch_output_dir(directory: Path) -> None:
         ) from error
 
 
-def _check_batch_outputs(jobs: tuple[BatchJob, ...]) -> None:
+def _check_batch_outputs(jobs: tuple[BatchEntry, ...]) -> None:
     existing = tuple(
-        output.destination
+        destination
         for job in jobs
-        for output in job.plan.outputs
-        if os.path.lexists(output.destination)
+        for destination in job_outputs(job)
+        if os.path.lexists(destination)
     )
     if existing:
         raise OutputExistsError(
@@ -3719,28 +3733,37 @@ def _check_batch_outputs(jobs: tuple[BatchJob, ...]) -> None:
 
 
 def _print_batch_dry_run(
-    jobs: tuple[BatchJob, ...],
+    jobs: tuple[BatchEntry, ...],
     *,
     ffmpeg: str,
     as_json: bool,
 ) -> None:
     if as_json:
+        rows: list[dict[str, object]] = []
+        for job in jobs:
+            row: dict[str, object] = {"name": job.name, "outputs": job_outputs(job)}
+            if isinstance(job, BatchJob):
+                row["command"] = job.plan.command(ffmpeg)
+            else:
+                row.update(
+                    command=None,
+                    explanation=job.workflow.explain(ffmpeg),
+                    timeout=job.timeout,
+                )
+            rows.append(row)
         report = {
             "schema_version": _JSON_SCHEMA_VERSION,
-            "jobs": [
-                {
-                    "command": job.plan.command(ffmpeg),
-                    "name": job.name,
-                    "outputs": [output.destination for output in job.plan.outputs],
-                }
-                for job in jobs
-            ],
+            "jobs": rows,
         }
         print(json.dumps(_redact_json(report), indent=2, sort_keys=True))
         return
     for index, job in enumerate(jobs, start=1):
         print(f"Job {index}/{len(jobs)}: {redact_text(job.name)}")
-        print(job.plan.command(ffmpeg))
+        print(
+            job.plan.command(ffmpeg)
+            if isinstance(job, BatchJob)
+            else job.workflow.explain(ffmpeg)
+        )
 
 
 def _print_batch_json(result: BatchResult) -> None:
@@ -3798,7 +3821,11 @@ def _run_manifest(args: argparse.Namespace) -> int:
     jobs = tuple(
         replace(
             job,
-            plan=job.plan.overwrite(overwrite),
+            **(
+                {"plan": job.plan.overwrite(overwrite)}
+                if isinstance(job, BatchJob)
+                else {"workflow": replace(job.workflow, overwrite=overwrite)}
+            ),
             timeout=args.timeout if args.timeout is not None else job.timeout,
         )
         for job in jobs
