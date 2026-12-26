@@ -379,7 +379,10 @@ def test_target_size_keeps_vfr_tail_despite_a_short_duration_estimate(
 
 
 @pytest.mark.integration
-def test_target_size_does_not_cut_audio_at_the_video_duration(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("video_duration", "audio_duration"), [(1, 2), (2, 1)])
+def test_target_size_keeps_unequal_stream_durations(
+    tmp_path: Path, video_duration: int, audio_duration: int
+) -> None:
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if ffmpeg is None or ffprobe is None:
         pytest.skip("FFmpeg and FFprobe are required")
@@ -392,11 +395,11 @@ def test_target_size_does_not_cut_audio_at_the_video_duration(tmp_path: Path) ->
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=96x64:rate=10:duration=1",
+            f"testsrc2=size=96x64:rate=10:duration={video_duration}",
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:duration=2",
+            f"sine=frequency=440:duration={audio_duration}",
             "-c:v",
             "mpeg4",
             "-c:a",
@@ -413,6 +416,11 @@ def test_target_size_does_not_cut_audio_at_the_video_duration(tmp_path: Path) ->
     )
     after = probe(target, ffprobe=ffprobe, timeout=10)
     assert result.actual_bytes <= 200_000
+    assert result.budget is not None
+    assert result.budget.duration == pytest.approx(video_duration, abs=0.05)
+    assert result.budget.audio_duration == pytest.approx(audio_duration, abs=0.05)
+    assert after.video_streams[0].duration is not None
+    assert after.video_streams[0].duration >= video_duration - 0.05
     assert original.audio_streams[0].duration is not None
     assert after.audio_streams[0].duration is not None
     assert after.audio_streams[0].duration >= original.audio_streams[0].duration - 0.05

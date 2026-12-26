@@ -487,7 +487,7 @@ Geometry: cap height at 1080 px, no upscaling, even dimensions
 Frame rate: 24 fps (fps filter)
 Audio: first audio track if present, AAC 64 kbit/s
 Budget reserve: max(5% of target, 65536 bytes)
-Pending probe: source duration, audio presence, video bitrate, final argv
+Pending probe: video duration, audio duration/presence, video bitrate, final argv
 Overwrite: no
 Workflow timeout: 1800 s
 ```
@@ -537,7 +537,7 @@ workflow timeouts, and progress controls.
 ## A byte limit from Python
 
 CRF is a quality setting, not a byte limit. For an upload limit, the Python
-workflow builds two H.264 passes after probing the selected video duration:
+workflow builds two H.264 passes after probing the selected stream durations:
 
 ```python
 from flowmpeg import shrink_to_size
@@ -547,24 +547,48 @@ print(job.explain())
 ```
 
 Call `job.run()` to encode. The result includes `actual_bytes`, a `budget`
-with video and audio bitrates, and the published encoding result. This is a
-local-file workflow. Parent output directories must exist. It selects the
-first video and, when present, the first audio track, producing 30 FPS H.264
-and AAC. The budget reserves five percent or 64 KiB, whichever is larger,
+with video and audio bitrates and durations, and the published encoding result.
+This is a local-file workflow. Parent output directories must exist. It selects
+the first video and, when present, the first audio track, producing 30 FPS
+H.264 and AAC. The budget reserves five percent or 64 KiB, whichever is larger,
 for container overhead. Video rate must stay at or above 32 kbit/s.
 
-The reported duration is an estimate used to allocate bitrate, not an end
-time for the encode. Some VFR containers underreport their final presentation
-timestamp, and an audio track can outlast the video track. Both selected
-streams are processed to their ends. A short duration estimate can therefore
-produce an oversized candidate, which is rejected instead of cutting the tail.
+The budget uses each selected track's duration: `duration` is the video estimate
+and `audio_duration` is the audio estimate, or zero when audio is disabled.
+If audio duration is unknown, the container duration is used when positive;
+otherwise the video estimate is used. Only the selected first audio track
+uses budget, not an unselected alternate language. Older manually constructed
+Python budgets may leave `audio_duration` as `None`.
+
+These are estimates used to allocate bitrate, not end times for the encode.
+Some VFR containers underreport their final presentation timestamp, and an
+audio track can outlast the video track. Both selected streams are processed
+to their ends. A short estimate can therefore produce an oversized candidate,
+which is rejected instead of cutting the tail.
+
+For example, a 24 MB target reserves 1.2 MB for container overhead. If video
+lasts 120 seconds and audio lasts 180 seconds at 96 kbit/s, the estimated audio
+cost is 2.16 MB, leaving a video bitrate of 1,376,000 bit/s. An equal-length
+audio assumption would allocate 1,424,000 bit/s to video and underbudget the
+extra minute of audio. These figures explain the allocation, not measured
+output size or visible quality.
+
+No special switch is needed for that case:
+
+```console
+flowmpeg probe long-audio.mov --json
+flowmpeg fit-size long-audio.mov --target-mb 24 -o long-audio-upload.mp4 --json
+flowmpeg compare long-audio.mov long-audio-upload.mp4 --json
+```
 
 `--expected-duration` changes the progress estimate only. It does not replace
 the probed duration used by the size budget, add an end time, or trim either
 stream. Python callers can pass `expected_duration` to either workflow's
-`run()` method. The same estimate is used for both size-encoding passes;
-progress starts again for the second pass. HDR capability checks share the
-workflow timeout instead of each receiving a new full time allowance.
+`run()` method. An explicit estimate is used for both size-encoding passes;
+without it, pass one uses the video estimate and pass two uses the longer of
+the selected video and audio estimates. Progress starts again for the second
+pass. HDR capability checks share the workflow timeout instead of each
+receiving a new full time allowance.
 
 If the duration is unknown, the budget is too small, or the source is tagged
 PQ or HLG HDR, the workflow stops with an explanation. Convert HDR to SDR

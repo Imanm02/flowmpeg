@@ -42,13 +42,18 @@ class TargetSizeError(FlowmpegError):
 
 @dataclass(frozen=True, slots=True)
 class SizeBudget:
-    """Bitrate allocation for one target-size encode."""
+    """Bitrate allocation, with duration kept as the video timeline estimate.
+
+    Audio duration is zero when audio is disabled. None is reserved for legacy
+    manually constructed budgets that did not carry a separate audio estimate.
+    """
 
     target_bytes: int
     duration: float
     reserve_bytes: int
     video_bitrate: int
     audio_bitrate: int
+    audio_duration: float | None = None
 
     def __post_init__(self) -> None:
         for name, value in (
@@ -67,6 +72,16 @@ class SizeBudget:
             raise GraphError("Budget audio bitrate must be a nonnegative integer")
         if self.reserve_bytes >= self.target_bytes:
             raise GraphError("Budget reserve must be less than the target")
+        if self.audio_duration is not None and (
+            isinstance(self.audio_duration, bool)
+            or not isinstance(self.audio_duration, int | float)
+            or not (
+                self.audio_duration == 0 or _positive_finite_number(self.audio_duration)
+            )
+            or (self.audio_bitrate > 0 and self.audio_duration == 0)
+            or (self.audio_bitrate == 0 and self.audio_duration != 0)
+        ):
+            raise GraphError("Budget audio duration must be finite and match audio")
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,7 +125,7 @@ class TargetSizeWorkflow:
         )
 
     def budget(self, info: MediaInfo) -> SizeBudget:
-        """Allocate bitrate from selected video duration without starting tools."""
+        """Allocate bitrate from selected stream durations without starting tools."""
 
         if not info.video_streams:
             raise GraphError("Target-size encoding requires a video stream")
@@ -125,14 +140,31 @@ class TargetSizeWorkflow:
         audio_bitrate = (
             self.audio_kbps * 1000 if self.include_audio and info.audio_streams else 0
         )
-        reserve = max(65_536, math.ceil(self.target_bytes * 0.05))
-        video_bitrate = (
-            math.floor((self.target_bytes - reserve) * 8 / duration) - audio_bitrate
-        )
+        audio_duration = 0.0
+        if audio_bitrate:
+            selected_duration = info.audio_streams[0].duration
+            audio_duration = next(
+                value
+                for value in (selected_duration, info.duration, duration)
+                if value is not None and _positive_finite_number(value)
+            )
+        reserve = max(65_536, (self.target_bytes + 19) // 20)
+        try:
+            audio_bits = audio_bitrate * audio_duration
+            video_bitrate = math.floor(
+                ((self.target_bytes - reserve) * 8 - audio_bits) / duration
+            )
+        except (OverflowError, ValueError) as error:
+            raise GraphError("The bitrate budget cannot be represented") from error
         if video_bitrate < 32_000:
             raise GraphError("Target is too small for the duration and audio budget")
         return SizeBudget(
-            self.target_bytes, duration, reserve, video_bitrate, audio_bitrate
+            self.target_bytes,
+            duration,
+            reserve,
+            video_bitrate,
+            audio_bitrate,
+            audio_duration,
         )
 
     def plans(self, budget: SizeBudget) -> tuple[Plan, Plan]:
@@ -192,9 +224,10 @@ class TargetSizeWorkflow:
             f"Audio: {f'first audio track if present, AAC {self.audio_kbps} kbit/s' if self.include_audio else 'disabled'}\n"
             "Other tracks: subtitles, extra audio, and data are not selected\n"
             "Budget reserve: max(5% of target, 65536 bytes)\n"
+            "Budget timing: allocate video and audio by their separate durations\n"
             "Time range: full media; the duration estimate does not trim streams\n"
             "Tagged PQ or HLG input requires a separate SDR conversion\n"
-            "Pending probe: source duration, audio presence, video bitrate, final argv\n"
+            "Pending probe: video duration, audio duration/presence, video bitrate, final argv\n"
             "Run two passes in an owned temporary workspace\n"
             "Container: MP4 with faststart; publish only after measuring the candidate\n"
             f"Overwrite: {'allowed after the size check' if self.overwrite else 'no'}\n"
@@ -223,7 +256,10 @@ class TargetSizeWorkflow:
         budget = self.budget(info)
         with _workspace(target, ".flowmpeg-size-") as directory:
             first, second = self.plans(budget)
-            for plan in (first, second):
+            for plan, pass_duration in (
+                (first, budget.duration),
+                (second, max(budget.duration, budget.audio_duration or 0)),
+            ):
                 encoding = plan.run(
                     ffmpeg=ffmpeg,
                     cwd=directory,
@@ -231,7 +267,7 @@ class TargetSizeWorkflow:
                     on_progress=on_progress,
                     expected_duration=progress_duration
                     if progress_duration is not None
-                    else budget.duration,
+                    else pass_duration,
                     timeout=_remaining(deadline),
                 )
             candidate = Path(directory) / "candidate.mp4"

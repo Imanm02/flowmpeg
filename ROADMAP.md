@@ -275,7 +275,7 @@ Useful next work, separate from those bugs:
   bounded sample. Keep memory bounded and support cancellation and timeouts.
 - [ ] Define saved batch jobs for measured workflows such as `fit-size` and
   `hdr`, including staged results and per-job failure reporting.
-- [ ] Budget mixed-duration audio and video tracks separately to reduce
+- [x] Budget mixed-duration audio and video tracks separately to reduce
   avoidable oversized candidates without clipping either track.
 - [ ] Report sample aspect ratios and the compared frame/time span alongside
   quality scores, with explicit rules for non-square pixels.

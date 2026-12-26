@@ -51,13 +51,18 @@ measured delivery data after success:
 | `within_limit` | Whether the measured candidate met the byte cap |
 | `size_change_bytes` | Output bytes minus input bytes, which can be positive |
 | `size_change_percent` | Byte change relative to the input, not a quality score |
-| `budget` | Probed source duration, allocated bitrates, and reserved overhead |
+| `budget` | Selected video/audio durations, allocated bitrates, and reserved overhead |
 | `quality_note` | Reminder to inspect the result and keep the original |
 
 Typed workflow failures also produce JSON with an error type and message.
 An oversized candidate has status `rejected` and `published: false`. Existing
 outputs require `--overwrite`; an input cannot be its own output. The example
 also accepts `--no-audio` and a workflow timeout in seconds.
+
+The example names its estimates `video_duration_seconds` and
+`audio_duration_seconds`. The CLI's budget keeps the video estimate in
+`duration` and adds `audio_duration`. Audio and video need not have equal
+lengths; the allocator reserves audio bytes for its own estimated timeline.
 
 The underlying Python workflow can be inspected without starting an encode:
 

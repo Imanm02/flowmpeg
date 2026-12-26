@@ -108,7 +108,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "budget": None
                 if budget is None
                 else {
-                    "source_duration_seconds": budget.duration,
+                    "video_duration_seconds": budget.duration,
+                    "audio_duration_seconds": budget.audio_duration,
                     "video_bits_per_second": budget.video_bitrate,
                     "audio_bits_per_second": budget.audio_bitrate,
                     "reserved_container_bytes": budget.reserve_bytes,

@@ -89,6 +89,8 @@ def test_upload_example_reports_measured_changes_and_options(
     assert report["size_change_percent"] == -40
     assert report["within_limit"] is True
     assert report["budget"]["audio_bits_per_second"] == 0
+    assert report["budget"]["video_duration_seconds"] == 2
+    assert report["budget"]["audio_duration_seconds"] is None
     assert "visual quality" in report["quality_note"]
     assert source.read_bytes() == b"x" * 1_000
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Budget target-size audio and video over separate estimated timelines
+- Report audio duration and use per-pass progress estimates for unequal tracks
 - Show compression settings and execution controls before source-dependent probing
 - Bound live UI submissions and job retention, including cancelled queue entries
 - Keep cancellation responses valid when a job record is cleared concurrently
