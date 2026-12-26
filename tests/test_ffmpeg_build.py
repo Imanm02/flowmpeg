@@ -68,3 +68,31 @@ def test_ffmpeg_source_build_rejects_unpinned_versions_and_corrupt_archives(
     )
     with pytest.raises(ValueError, match="checksum"):
         build("8.0.4", archive)
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected"),
+    [
+        (["README.md", "docs/quality.md", "ROADMAP.md"], False),
+        (["src/flowmpeg/quality.py"], True),
+        (["tests/test_quality.py"], True),
+        (["examples/batches/jobs.json"], True),
+        (["scripts/check_wheel.py"], True),
+        (["pyproject.toml"], True),
+        (["uv.lock"], True),
+        ([".github/workflows/ci.yml"], True),
+    ],
+)
+def test_documentation_only_changes_do_not_rebuild_native_binaries(
+    paths: list[str], expected: bool
+) -> None:
+    module = runpy.run_path(str(ROOT / "scripts" / "ci_media_changes.py"))
+    needs = cast(Callable[[list[str]], bool], module["needs_integration"])
+    assert needs(paths) is expected
+
+
+def test_unknown_git_base_still_runs_the_native_matrix() -> None:
+    module = runpy.run_path(str(ROOT / "scripts" / "ci_media_changes.py"))
+    changed = cast(Callable[[str, str], bool], module["changed"])
+    assert changed("", "a" * 40)
+    assert changed("0" * 40, "a" * 40)

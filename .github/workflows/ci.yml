@@ -93,18 +93,32 @@ jobs:
         ffmpeg: ['5.1.11', '6.1.7', '7.1.6', '8.0.4']
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - id: media-changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python scripts/ci_media_changes.py "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
-      - run: sudo apt-get update
-      - run: >-
+        if: steps.media-changes.outputs.needed == 'true'
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: sudo apt-get update
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: >-
           sudo apt-get install --yes build-essential nasm pkg-config xz-utils
           libx264-dev libx265-dev libass-dev libopus-dev libvpx-dev libaom-dev
           libzimg-dev libfreetype-dev libfontconfig-dev libgnutls28-dev
           libharfbuzz-dev fonts-dejavu-core
-      - run: python scripts/build_ffmpeg.py '${{ matrix.ffmpeg }}'
-      - run: echo "$GITHUB_WORKSPACE/build/ffmpeg/${{ matrix.ffmpeg }}/bin" >> "$GITHUB_PATH"
-      - run: ffmpeg -version && ffprobe -version
-      - run: uv sync --locked --extra dev
-      - run: uv run --frozen python -m pytest -m integration
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: python scripts/build_ffmpeg.py '${{ matrix.ffmpeg }}'
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: echo "$GITHUB_WORKSPACE/build/ffmpeg/${{ matrix.ffmpeg }}/bin" >> "$GITHUB_PATH"
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: ffmpeg -version && ffprobe -version
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: uv sync --locked --extra dev
+      - if: steps.media-changes.outputs.needed == 'true'
+        run: uv run --frozen python -m pytest -m integration

@@ -72,6 +72,11 @@ Add `build/ffmpeg/8.0.4/bin` to the test process's PATH, then run
 already downloaded, checksum-matching archive. Source archives and build
 outputs are not part of the Flowmpeg wheel.
 
+Code, tests, examples, build inputs, and CI changes run the native matrix.
+Documentation-only pushes still run the Python, documentation, and package
+checks, but do not compile FFmpeg again. An unknown Git comparison runs the
+native tests rather than skipping them.
+
 ## CI cost boundary
 
 CI uses standard GitHub-hosted runners and runs only for public repositories.
