@@ -68,6 +68,23 @@ and a later kill is used when the grace period expires.
 Raw media pipes are outside this runner's first contract. They need a separate
 transport design so progress, logs, and media bytes cannot collide.
 
+`Plan.run(cwd=...)` interprets relative media paths in that process directory.
+Input/output alias checks, existing-output checks, and automatic audio probes
+use the same directory as FFmpeg. This does not change Python's own working
+directory or rewrite the command arguments. An overwrite request still cannot
+replace a source through an absolute/relative path alias.
+
+```python
+from flowmpeg import shortcuts
+
+plan = shortcuts.trim("input.mp4", "clip.mp4", duration=10)
+print(plan.compile(cwd="recordings").display())
+```
+
+Running `plan.run(cwd="recordings")` reads `recordings/input.mp4` and writes
+`recordings/clip.mp4`. The directory must exist. Compiling with the same `cwd`
+lets an application validate filesystem aliases before it starts the process.
+
 ## Probe model
 
 The common `probe()` path converts FFprobe JSON into frozen container and stream
@@ -82,9 +99,10 @@ pass and the `Plan` built from that measurement. Building the workflow starts
 nothing. Callers can inspect the first command, run only the measurement, build
 the exact second plan, or run both passes.
 
-Future two-pass video encoding will follow the same boundary. Async execution
-will share the compiled command and result models instead of introducing
-another builder.
+`TargetSizeWorkflow` owns two video passes, bitrate estimates, and checked
+publication. `HdrWorkflow` owns source inspection, colour-policy checks, and a
+staged candidate. Async execution can share the compiled command and result
+models instead of introducing another builder.
 
 Generated wrappers for every FFmpeg filter are not part of the current design.
 Typed helpers will be added for common operations, while `filter()` remains the

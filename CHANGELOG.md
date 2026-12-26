@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Resolve runtime path checks and audio fallback probes against the process cwd
 - Reject foreign UI Host and Origin headers before exposing tokens or local data
 - Keep full VFR video and longer audio tails in target-size workflows
 

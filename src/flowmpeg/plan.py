@@ -5,12 +5,13 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flowmpeg.diagnostics import redact_text
 from flowmpeg.errors import GraphError
 from flowmpeg.model import MediaGraph, StreamRef
-from flowmpeg.pathing import same_destination
+from flowmpeg.pathing import local_path, same_destination
 from flowmpeg.streams import Stream
 
 if TYPE_CHECKING:
@@ -144,7 +145,7 @@ class Plan:
             self.missing_audio_fallback,
         )
 
-    def validate(self) -> None:
+    def validate(self, *, cwd: str | os.PathLike[str] | None = None) -> None:
         """Check graph links and output declarations without running FFmpeg."""
 
         if not isinstance(self.graph, MediaGraph):
@@ -187,12 +188,14 @@ class Plan:
         for output_spec in self.outputs:
             _reject_structural_args(output_spec.args, "Output")
 
-        destinations = [output.destination for output in self.outputs]
+        destinations = [
+            _inspection_path(output.destination, cwd) for output in self.outputs
+        ]
         if _contains_alias(destinations):
             raise GraphError("Output destinations must be unique")
 
         if any(
-            same_destination(node.source, destination)
+            same_destination(_inspection_path(node.source, cwd), destination)
             for node in self.graph.inputs
             for destination in destinations
         ):
@@ -214,12 +217,17 @@ class Plan:
                 if filter_node.output_kinds[stream.pad] is not stream.kind:
                     raise GraphError("An output maps a mismatched stream kind")
 
-    def compile(self, ffmpeg: str = "ffmpeg") -> CompiledCommand:
+    def compile(
+        self,
+        ffmpeg: str = "ffmpeg",
+        *,
+        cwd: str | os.PathLike[str] | None = None,
+    ) -> CompiledCommand:
         """Compile this plan into an immutable command value."""
 
         from flowmpeg.compiler import compile_plan
 
-        return compile_plan(self, ffmpeg=ffmpeg)
+        return compile_plan(self, ffmpeg=ffmpeg, cwd=cwd)
 
     def raw_argv(self, ffmpeg: str = "ffmpeg") -> tuple[str, ...]:
         """Return the exact command tokens, including possible secrets."""
@@ -280,12 +288,19 @@ class Plan:
 
         from flowmpeg.runner import run
 
+        if cwd is not None and os.fspath(cwd) == "":
+            raise ValueError("Working directory cannot be empty")
+        self.validate(cwd=cwd)
         selected = self
         if self.missing_audio_fallback is not None:
             from flowmpeg.probe import probe
 
             has_audio = all(
-                probe(source, ffprobe=ffprobe, timeout=probe_timeout).audio_streams
+                probe(
+                    _inspection_path(source, cwd),
+                    ffprobe=ffprobe,
+                    timeout=probe_timeout,
+                ).audio_streams
                 for source in self.audio_probe_sources
             )
             selected = (
@@ -345,6 +360,13 @@ def _contains_alias(destinations: list[str]) -> bool:
         for index, destination in enumerate(destinations)
         for other in destinations[index + 1 :]
     )
+
+
+def _inspection_path(value: str, cwd: str | os.PathLike[str] | None) -> str:
+    path = local_path(value)
+    if cwd is None or path is None or path.is_absolute():
+        return value
+    return os.fspath(Path(cwd) / path)
 
 
 def _reject_structural_args(args: tuple[str, ...], scope: str) -> None:

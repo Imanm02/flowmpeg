@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
+from importlib import import_module
 from math import inf, nan
 from pathlib import Path
 from typing import cast
@@ -24,13 +25,18 @@ from flowmpeg import (
     Progress,
     input,
     output,
+    probe,
+    shortcuts,
 )
+from flowmpeg.plan import Plan
+from flowmpeg.probe import parse_probe_data
 from flowmpeg.processes import (
     _WINDOWS_CREATE_NEW_PROCESS_GROUP,
     _signal_process_tree,
     stop_process_tree,
 )
 from flowmpeg.runner import (
+    RunResult,
     _put_latest,
     _read_stderr,
     _TextTail,
@@ -68,6 +74,88 @@ def test_runner_refuses_existing_output(tmp_path: Path) -> None:
 
     with pytest.raises(OutputExistsError, match="already exists"):
         plan.run()
+
+
+@pytest.mark.parametrize("destination", ["copy.mp4", "file:copy.mp4"])
+def test_runner_checks_existing_outputs_in_its_working_directory(
+    tmp_path: Path,
+    destination: str,
+) -> None:
+    (tmp_path / "copy.mp4").write_bytes(b"keep this output")
+    plan = output(input("input.mp4").video(), to=destination)
+
+    with pytest.raises(OutputExistsError, match="already exists"):
+        plan.run(cwd=tmp_path, ffmpeg="missing-flowmpeg-ffmpeg")
+
+    assert (tmp_path / "copy.mp4").read_bytes() == b"keep this output"
+
+
+def test_runner_does_not_check_relative_outputs_in_the_callers_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caller = tmp_path / "caller"
+    working = tmp_path / "working"
+    caller.mkdir()
+    working.mkdir()
+    (caller / "copy.mp4").write_bytes(b"unrelated output")
+    monkeypatch.chdir(caller)
+    plan = output(input("input.mp4").video(), to="copy.mp4")
+
+    with pytest.raises(BinaryNotFoundError, match="was not found"):
+        plan.run(cwd=working, ffmpeg="missing-flowmpeg-ffmpeg")
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["clip.mp4", "file:clip.mp4", "https://example.com/clip.mp4"],
+)
+def test_audio_fallback_probe_uses_the_working_directory_without_changing_argv(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+) -> None:
+    sources: list[str] = []
+    selected: list[Plan] = []
+
+    def inspect(value: str, **kwargs: object) -> object:
+        del kwargs
+        sources.append(value)
+        return parse_probe_data({"streams": []})
+
+    def run(plan: Plan, **kwargs: object) -> RunResult:
+        del kwargs
+        selected.append(plan)
+        return RunResult(0, 0, "", None, ("out.mp4",))
+
+    monkeypatch.setattr(import_module("flowmpeg.probe"), "probe", inspect)
+    monkeypatch.setattr("flowmpeg.runner.run", run)
+    plan = shortcuts.trim(source, "out.mp4", duration=1)
+    plan.run(cwd=tmp_path)
+
+    expected = source if "://" in source else str(tmp_path / "clip.mp4")
+    assert sources == [expected]
+    assert selected[0].graph.inputs[0].source == source
+    assert selected[0].outputs[0].destination == "out.mp4"
+
+
+def test_working_directory_alias_check_runs_before_audio_probes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "input.mp4"
+    source.write_bytes(b"original input")
+    plan = shortcuts.trim(source, "input.mp4", duration=1, overwrite=True)
+    monkeypatch.setattr(
+        import_module("flowmpeg.probe"),
+        "probe",
+        lambda *args, **kwargs: pytest.fail("Input alias checks must precede probes"),
+    )
+
+    with pytest.raises(GraphError, match="cannot replace a plan input"):
+        plan.run(cwd=tmp_path)
+
+    assert source.read_bytes() == b"original input"
 
 
 def test_runner_refuses_dangling_output_symlink(
@@ -559,6 +647,47 @@ def test_runner_executes_generated_video(tmp_path: Path) -> None:
     assert result.outputs == (str(target),)
     assert target.exists()
     assert events[-1].state == "end"
+
+
+@pytest.mark.integration
+def test_silent_relative_clip_runs_from_cwd_and_cannot_replace_its_input(
+    tmp_path: Path,
+) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if ffmpeg is None or ffprobe is None:
+        pytest.skip("FFmpeg and FFprobe are required")
+    source = tmp_path / "input.mp4"
+    subprocess.run(
+        (
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x48:rate=10:duration=0.3",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ),
+        check=True,
+        timeout=10,
+    )
+    original = source.read_bytes()
+    plan = shortcuts.trim("input.mp4", "trimmed.mp4", duration=0.2)
+    result = plan.run(cwd=tmp_path, ffmpeg=ffmpeg, ffprobe=ffprobe, timeout=10)
+    assert result.returncode == 0
+    target = tmp_path / "trimmed.mp4"
+    info = probe(target, ffprobe=ffprobe)
+    assert len(info.video_streams) == 1
+    assert not info.audio_streams
+
+    unsafe = output(input(source).video(), to="input.mp4", args=("-c:v", "mpeg4"))
+    with pytest.raises(GraphError, match="cannot replace a plan input"):
+        unsafe.overwrite().run(cwd=tmp_path, ffmpeg=ffmpeg, timeout=10)
+    assert source.read_bytes() == original
 
 
 @pytest.mark.integration

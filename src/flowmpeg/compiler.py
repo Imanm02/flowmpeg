@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import heapq
 import math
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -42,13 +43,18 @@ class CompiledCommand:
         return display_argv(self.argv, redact=redact)
 
 
-def compile_plan(plan: Plan, *, ffmpeg: str = "ffmpeg") -> CompiledCommand:
+def compile_plan(
+    plan: Plan,
+    *,
+    ffmpeg: str = "ffmpeg",
+    cwd: str | os.PathLike[str] | None = None,
+) -> CompiledCommand:
     """Compile a plan without reading files or starting a process."""
 
     if not ffmpeg:
         raise CompilationError("The FFmpeg executable cannot be empty")
 
-    plan.validate()
+    plan.validate(cwd=cwd)
     filters = _topological_filters(plan.graph)
     _validate_filter_consumers(plan, filters)
     input_indexes = {node.key: index for index, node in enumerate(plan.graph.inputs)}

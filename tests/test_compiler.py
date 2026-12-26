@@ -257,6 +257,35 @@ def test_output_cannot_alias_an_input() -> None:
         output(source.video(), to="same.mp4")
 
 
+def test_compilation_checks_aliases_in_the_selected_working_directory(
+    tmp_path: Path,
+) -> None:
+    source = input(tmp_path / "same.mp4")
+    plan = output(source.video(), to="same.mp4")
+
+    with pytest.raises(GraphError, match="cannot replace a plan input"):
+        plan.compile(cwd=tmp_path)
+
+
+def test_compilation_keeps_exact_path_arguments_with_a_working_directory(
+    tmp_path: Path,
+) -> None:
+    plan = output(input("input.mp4").video(), to="output.mp4")
+    assert plan.compile(cwd=tmp_path).argv == plan.raw_argv()
+
+
+def test_compilation_rejects_output_aliases_in_the_working_directory(
+    tmp_path: Path,
+) -> None:
+    source = input("input.mp4")
+    plan = output(source.video(), to="output.mp4").add_output(
+        source.video(), to=tmp_path / "output.mp4"
+    )
+
+    with pytest.raises(GraphError, match="must be unique"):
+        plan.compile(cwd=tmp_path)
+
+
 def test_file_protocol_output_cannot_alias_an_input(tmp_path: Path) -> None:
     source_path = tmp_path / "same.mp4"
     source = input(source_path)

@@ -13,6 +13,7 @@ from collections import deque
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import IO, Any, TextIO, TypeVar
 
 from flowmpeg.diagnostics import display_argv, redact_text
@@ -76,9 +77,9 @@ def run(
         raise ValueError("Working directory cannot be empty")
 
     _raise_cancelled(cancelled)
-    _check_outputs(plan)
+    _check_outputs(plan, working_directory)
     _check_pipes(plan)
-    compiled = plan.compile(ffmpeg)
+    compiled = plan.compile(ffmpeg, cwd=working_directory)
     argv = (
         compiled.argv[0],
         "-progress",
@@ -339,11 +340,13 @@ def _close_pipe(stream: IO[Any]) -> None:
         return
 
 
-def _check_outputs(plan: Plan) -> None:
+def _check_outputs(plan: Plan, cwd: str | None = None) -> None:
     if plan.overwrite_enabled:
         return
     for output in plan.outputs:
         path = local_path(output.destination)
+        if path is not None and cwd is not None and not path.is_absolute():
+            path = Path(cwd) / path
         if path is not None and os.path.lexists(path):
             raise OutputExistsError(f"Output already exists: {path}")
 
