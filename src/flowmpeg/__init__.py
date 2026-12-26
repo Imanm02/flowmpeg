@@ -48,6 +48,7 @@ from flowmpeg.compression import (
 from flowmpeg.crop_detection import CropCandidate, CropReport, detect_crop
 from flowmpeg.demo import DemoMediaResult, generate_demo_media
 from flowmpeg.errors import (
+    AnalysisLimitError,
     BinaryNotFoundError,
     BinaryUnusableError,
     CompilationError,
@@ -160,6 +161,7 @@ __all__ = [
     "ExecutionError",
     "Expression",
     "FlowmpegError",
+    "AnalysisLimitError",
     "FormatInfo",
     "FrameSet",
     "FrameWorkflow",

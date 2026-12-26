@@ -6,8 +6,39 @@ choose settings from measured input instead of guessing.
 
 Stopping a local analysis with `Ctrl+C`, a timeout, or an unexpected read error
 requests process-tree cleanup and closes its pipes. A cleanup warning does not
-replace the original failure. Analysis still collects its diagnostic text
-before parsing; long-file resource limits are tracked separately in the roadmap.
+replace the original failure. Event reports are parsed as diagnostics arrive,
+not from a complete log retained until the process exits.
+
+## Long recordings and resource limits
+
+The reader keeps at most 128,000 characters of redacted diagnostics, a queue
+of sixteen 4,096-character chunks, and a partial line of at most 16,384
+characters. Silence, black, and scene reports retain at most 100,000 events.
+Crop detection counts repetitions but keeps at most 100,000 distinct
+rectangles. Loudness and quality summaries are read from the bounded tail.
+Long unbroken lines or too many results raise `AnalysisLimitError`; a partial
+report is not presented as a complete one. These limits apply to Python and
+terminal calls, including UI jobs that use the terminal handlers.
+
+For a long interview, use a deadline suitable for the machine:
+
+```console
+flowmpeg find-silence interview.wav --noise-db -45 --minimum 0.8 --timeout 1800 --json
+flowmpeg scenes lecture.mp4 --threshold 0.5 --timeout 1800 --json
+```
+
+Early events remain in those reports even after their diagnostic lines have
+left the log tail. For a source that produces too many scene candidates, raise
+the threshold rather than accepting a truncated list. Crop inspection can use
+a short, chosen sample:
+
+```console
+flowmpeg crop-report tape.mp4 --start 300 --duration 45 --timeout 120 --json
+```
+
+`Ctrl+C` stops the analysis process tree. Python detection and loudness calls
+also accept a `cancelled` callback, checked before startup and while reading.
+The bounded queue applies backpressure rather than dropping diagnostic events.
 
 ## Choose the report
 

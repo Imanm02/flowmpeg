@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Parse analysis events incrementally with bounded lines, queues, logs, and results
+- Support cancellation callbacks for detection and loudness analysis
 - Budget target-size audio and video over separate estimated timelines
 - Report audio duration and use per-pass progress estimates for unequal tracks
 - Show compression settings and execution controls before source-dependent probing

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import cast
 
@@ -43,6 +43,7 @@ def measure_loudness(
     target_range: float = 11,
     ffmpeg: str = "ffmpeg",
     timeout: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> LoudnessMeasurement:
     """Measure one audio track without writing an output file."""
 
@@ -76,6 +77,7 @@ def measure_loudness(
         argv,
         timeout=timeout,
         activity="loudness measurement",
+        cancelled=cancelled,
     )
     if returncode != 0:
         raise ExecutionError(

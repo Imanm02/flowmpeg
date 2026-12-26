@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from flowmpeg.analysis import run_ffmpeg_analysis
+from flowmpeg.analysis import AnalysisEvents, run_ffmpeg_analysis
 from flowmpeg.diagnostics import display_argv, redact_text
 from flowmpeg.errors import BinaryNotFoundError, ExecutionError, GraphError
 
@@ -49,6 +50,7 @@ def detect_scenes(
     threshold: float = 0.35,
     ffmpeg: str = "ffmpeg",
     timeout: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> SceneReport:
     """Find scene-change candidates without writing an output file."""
 
@@ -85,10 +87,13 @@ def detect_scenes(
         "null",
         "-",
     )
+    parser = _SceneParser()
     stderr, returncode = run_ffmpeg_analysis(
         argv,
         timeout=timeout,
         activity="scene detection",
+        on_line=parser.feed,
+        cancelled=cancelled,
     )
     if returncode != 0:
         raise ExecutionError(
@@ -101,25 +106,33 @@ def detect_scenes(
         source=source_text,
         track=track,
         threshold=float(threshold),
-        changes=_parse_changes(stderr),
+        changes=tuple(parser.events.values),
     )
 
 
 def _parse_changes(stderr: str) -> tuple[SceneChange, ...]:
-    changes: list[SceneChange] = []
-    pending_time: float | None = None
+    parser = _SceneParser()
     for line in stderr.splitlines():
+        parser.feed(line)
+    return tuple(parser.events.values)
+
+
+class _SceneParser:
+    def __init__(self) -> None:
+        self.events = AnalysisEvents[SceneChange]()
+        self.pending_time: float | None = None
+
+    def feed(self, line: str) -> None:
         frame_match = _FRAME.search(line)
         if frame_match is not None:
-            pending_time = _finite(frame_match.group(1))
+            self.pending_time = _finite(frame_match.group(1))
         score_match = _SCORE.search(line)
-        if score_match is None or pending_time is None:
-            continue
+        if score_match is None or self.pending_time is None:
+            return
         score = _finite(score_match.group(1))
-        if score is not None and pending_time >= 0 and 0 <= score <= 1:
-            changes.append(SceneChange(pending_time, score))
-        pending_time = None
-    return tuple(changes)
+        if score is not None and self.pending_time >= 0 and 0 <= score <= 1:
+            self.events.append(SceneChange(self.pending_time, score))
+        self.pending_time = None
 
 
 def _finite(raw: str) -> float | None:

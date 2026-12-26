@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from flowmpeg.analysis import run_ffmpeg_analysis
+from flowmpeg.analysis import AnalysisEvents, run_ffmpeg_analysis
 from flowmpeg.diagnostics import display_argv, redact_text
 from flowmpeg.errors import BinaryNotFoundError, ExecutionError, GraphError
 
@@ -62,6 +63,7 @@ def detect_black(
     minimum_duration: float = 0.5,
     ffmpeg: str = "ffmpeg",
     timeout: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> BlackReport:
     """Find black ranges in one video track without writing an output."""
 
@@ -103,10 +105,18 @@ def detect_black(
         "null",
         "-",
     )
+    intervals = AnalysisEvents[BlackInterval]()
+
+    def collect(line: str) -> None:
+        for interval in _parse_intervals(line):
+            intervals.append(interval)
+
     stderr, returncode = run_ffmpeg_analysis(
         argv,
         timeout=timeout,
         activity="black frame detection",
+        on_line=collect,
+        cancelled=cancelled,
     )
     if returncode != 0:
         raise ExecutionError(
@@ -121,7 +131,7 @@ def detect_black(
         picture_ratio=float(picture_ratio),
         pixel_threshold=float(pixel_threshold),
         minimum_duration=float(minimum_duration),
-        intervals=_parse_intervals(stderr),
+        intervals=tuple(intervals.values),
     )
 
 

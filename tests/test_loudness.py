@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,13 +14,16 @@ from flowmpeg.loudness import _loudnorm_values, measure_loudness
 
 class _FinishedProcess:
     def __init__(self, stderr: str, returncode: int = 0) -> None:
-        self.stderr = stderr
+        self.stderr = io.StringIO(stderr)
         self.returncode = returncode
         self.pid = 123
 
-    def communicate(self, timeout: float | None = None) -> tuple[None, str]:
+    def wait(self, timeout: float | None = None) -> int:
         del timeout
-        return None, self.stderr
+        return self.returncode
+
+    def poll(self) -> int:
+        return self.returncode
 
 
 def test_measure_loudness_parses_ffmpeg_json(

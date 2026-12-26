@@ -71,5 +71,9 @@ class JobCancelledError(FlowmpegError):
     """Raised when an FFmpeg process is cancelled."""
 
 
+class AnalysisLimitError(FlowmpegError):
+    """Raised before an analysis report exceeds its resource contract."""
+
+
 class OutputExistsError(FlowmpegError):
     """Raised when an output exists and overwrite is disabled."""

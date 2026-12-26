@@ -284,7 +284,7 @@ Useful next work, separate from those bugs:
 
 ### Resource bounds
 
-- [ ] Parse analysis diagnostics incrementally with explicit resource limits,
+- [x] Parse analysis diagnostics incrementally with explicit resource limits,
   rather than accumulating all stderr before interpreting events.
 - [x] Bound live UI job retention and queue length, not only disk history.
   Keep cancelled work items counted until drained and evict terminal cards.

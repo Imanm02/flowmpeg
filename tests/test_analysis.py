@@ -15,7 +15,14 @@ class _AnalysisProcess:
     def __init__(self, failure: BaseException | None = None) -> None:
         self.stdin: None = None
         self.stdout: None = None
-        self.stderr = io.StringIO("analysis output")
+
+        class Pipe(io.StringIO):
+            def read(self, size: int | None = -1) -> str:
+                if failure is not None:
+                    raise failure
+                return super().read(size)
+
+        self.stderr: io.StringIO = Pipe("analysis output")
         self.failure = failure
         self.returncode: int | None = None
         self.waited = False
@@ -30,7 +37,7 @@ class _AnalysisProcess:
     def wait(self, timeout: float | None = None) -> int:
         del timeout
         self.waited = True
-        self.returncode = -1
+        self.returncode = 0 if self.failure is None else -1
         return self.returncode
 
 
@@ -140,6 +147,10 @@ def test_pipe_close_failure_cannot_replace_the_original_interrupt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class BadPipe:
+        def read(self, size: int) -> str:
+            del size
+            raise failure
+
         def close(self) -> None:
             raise RuntimeError("close failed")
 
@@ -152,3 +163,15 @@ def test_pipe_close_failure_cannot_replace_the_original_interrupt(
     with pytest.raises(KeyboardInterrupt) as captured:
         run_ffmpeg_analysis(("ffmpeg",), timeout=1, activity="test")
     assert captured.value is failure
+
+
+def test_analysis_event_collection_fails_instead_of_truncating() -> None:
+    from flowmpeg.analysis import AnalysisEvents
+    from flowmpeg.errors import AnalysisLimitError
+
+    events = AnalysisEvents[int](limit=2)
+    events.append(1)
+    events.append(2)
+    with pytest.raises(AnalysisLimitError, match="result limit"):
+        events.append(3)
+    assert events.values == [1, 2]

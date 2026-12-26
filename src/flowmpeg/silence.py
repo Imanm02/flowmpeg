@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from flowmpeg.analysis import run_ffmpeg_analysis
+from flowmpeg.analysis import AnalysisEvents, run_ffmpeg_analysis
 from flowmpeg.diagnostics import display_argv, redact_text
 from flowmpeg.errors import BinaryNotFoundError, ExecutionError, GraphError
 
@@ -60,6 +61,7 @@ def detect_silence(
     minimum_duration: float = 0.5,
     ffmpeg: str = "ffmpeg",
     timeout: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> SilenceReport:
     """Find silent ranges in one audio track without writing an output."""
 
@@ -101,10 +103,13 @@ def detect_silence(
         "null",
         "-",
     )
+    parser = _SilenceParser()
     stderr, returncode = run_ffmpeg_analysis(
         argv,
         timeout=timeout,
         activity="silence detection",
+        on_line=parser.feed,
+        cancelled=cancelled,
     )
     if returncode != 0:
         raise ExecutionError(
@@ -118,31 +123,39 @@ def detect_silence(
         track=track,
         noise_db=float(noise_db),
         minimum_duration=float(minimum_duration),
-        intervals=_parse_intervals(stderr),
+        intervals=tuple(parser.events.values),
     )
 
 
 def _parse_intervals(stderr: str) -> tuple[SilenceInterval, ...]:
-    intervals: list[SilenceInterval] = []
-    pending_start: float | None = None
+    parser = _SilenceParser()
     for line in stderr.splitlines():
+        parser.feed(line)
+    return tuple(parser.events.values)
+
+
+class _SilenceParser:
+    def __init__(self) -> None:
+        self.events = AnalysisEvents[SilenceInterval]()
+        self.pending_start: float | None = None
+
+    def feed(self, line: str) -> None:
         start_match = _START.search(line)
         if start_match is not None:
-            pending_start = _finite(start_match.group(1))
+            self.pending_start = _finite(start_match.group(1))
         end_match = _END.search(line)
         if end_match is None:
-            continue
+            return
         end = _finite(end_match.group(1))
         duration = _finite(end_match.group(2))
         if end is None or duration is None or duration < 0:
-            pending_start = None
-            continue
-        start = pending_start if pending_start is not None else end - duration
-        pending_start = None
+            self.pending_start = None
+            return
+        start = self.pending_start if self.pending_start is not None else end - duration
+        self.pending_start = None
         if start is None or start < 0 or end < start:
-            continue
-        intervals.append(SilenceInterval(start, end, duration))
-    return tuple(intervals)
+            return
+        self.events.append(SilenceInterval(start, end, duration))
 
 
 def _finite(raw: str) -> float | None:

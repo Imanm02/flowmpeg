@@ -6,11 +6,17 @@ import math
 import os
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from flowmpeg.analysis import run_ffmpeg_analysis
+from flowmpeg.analysis import MAX_ANALYSIS_RESULTS, run_ffmpeg_analysis
 from flowmpeg.diagnostics import display_argv, redact_text
-from flowmpeg.errors import BinaryNotFoundError, ExecutionError, GraphError
+from flowmpeg.errors import (
+    AnalysisLimitError,
+    BinaryNotFoundError,
+    ExecutionError,
+    GraphError,
+)
 
 _CROP = re.compile(r"\bcrop=(\d+):(\d+):(-?\d+):(-?\d+)")
 
@@ -81,6 +87,7 @@ def detect_crop(
     duration: float | None = 60,
     ffmpeg: str = "ffmpeg",
     timeout: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> CropReport:
     """Rank crop rectangles without writing an output file."""
 
@@ -133,10 +140,25 @@ def detect_crop(
         )
     )
     argv = tuple(argv_parts)
+    counts: Counter[tuple[int, int, int, int]] = Counter()
+
+    def collect(line: str) -> None:
+        for match in _CROP.finditer(line):
+            rectangle = tuple(int(value) for value in match.groups())
+            width, height, x, y = rectangle
+            if width <= 0 or height <= 0 or x < 0 or y < 0:
+                continue
+            key = (width, height, x, y)
+            if key not in counts and len(counts) >= MAX_ANALYSIS_RESULTS:
+                raise AnalysisLimitError("Crop analysis exceeded its candidate limit")
+            counts[key] += 1
+
     stderr, returncode = run_ffmpeg_analysis(
         argv,
         timeout=timeout,
         activity="crop detection",
+        on_line=collect,
+        cancelled=cancelled,
     )
     if returncode != 0:
         raise ExecutionError(
@@ -145,7 +167,7 @@ def detect_crop(
             stderr=redact_text(stderr)[-8_000:].strip(),
             command=display_argv(argv),
         )
-    candidates, sample_count = _parse_candidates(stderr)
+    candidates, sample_count = _rank_candidates(counts)
     return CropReport(
         source=source_text,
         track=track,
@@ -166,6 +188,12 @@ def _parse_candidates(stderr: str) -> tuple[tuple[CropCandidate, ...], int]:
         if width <= 0 or height <= 0 or x < 0 or y < 0:
             continue
         counts[(width, height, x, y)] += 1
+    return _rank_candidates(counts)
+
+
+def _rank_candidates(
+    counts: Counter[tuple[int, int, int, int]],
+) -> tuple[tuple[CropCandidate, ...], int]:
     ranked = sorted(
         counts.items(),
         key=lambda item: (-item[1], -(item[0][0] * item[0][1]), item[0]),
