@@ -158,6 +158,64 @@ def test_working_directory_alias_check_runs_before_audio_probes(
     assert source.read_bytes() == b"original input"
 
 
+def test_cancelled_plan_does_not_probe_for_audio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plan = shortcuts.trim("input.mp4", "out.mp4", duration=1)
+    monkeypatch.setattr(
+        import_module("flowmpeg.probe"),
+        "probe",
+        lambda *args, **kwargs: pytest.fail("Cancelled plans must not probe"),
+    )
+    monkeypatch.setattr(
+        "flowmpeg.runner.run",
+        lambda *args, **kwargs: pytest.fail("Cancelled plans must not start FFmpeg"),
+    )
+
+    with pytest.raises(JobCancelledError, match="was cancelled"):
+        plan.run(cancelled=lambda: True)
+
+
+def test_audio_probe_cancellation_stops_before_later_sources(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cancelled = threading.Event()
+    sources: list[str] = []
+
+    def inspect(value: str, **kwargs: object) -> object:
+        del kwargs
+        sources.append(value)
+        cancelled.set()
+        return parse_probe_data({"streams": [{"index": 0, "codec_type": "audio"}]})
+
+    monkeypatch.setattr(import_module("flowmpeg.probe"), "probe", inspect)
+    monkeypatch.setattr(
+        "flowmpeg.runner.run",
+        lambda *args, **kwargs: pytest.fail("Cancelled plans must not start FFmpeg"),
+    )
+    plan = shortcuts.join_matching(("one.mp4", "two.mp4"), "joined.mp4")
+
+    with pytest.raises(JobCancelledError, match="was cancelled"):
+        plan.run(cwd=tmp_path, cancelled=cancelled.is_set)
+
+    assert sources == [str(tmp_path / "one.mp4")]
+
+
+def test_audio_fallback_rejects_noncallable_cancellation_before_probing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plan = shortcuts.trim("input.mp4", "out.mp4", duration=1)
+    monkeypatch.setattr(
+        import_module("flowmpeg.probe"),
+        "probe",
+        lambda *args, **kwargs: pytest.fail("Invalid controls must not start probes"),
+    )
+
+    with pytest.raises(ValueError, match="predicate must be callable"):
+        plan.run(cancelled=cast(Callable[[], bool], True))
+
+
 def test_runner_refuses_dangling_output_symlink(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

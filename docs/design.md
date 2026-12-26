@@ -85,6 +85,11 @@ Running `plan.run(cwd="recordings")` reads `recordings/input.mp4` and writes
 `recordings/clip.mp4`. The directory must exist. Compiling with the same `cwd`
 lets an application validate filesystem aliases before it starts the process.
 
+Cancellation is checked before and between automatic audio probes. A plan
+cancelled before startup does not inspect its media or launch FFmpeg. An
+in-progress probe is still limited by the supplied probe timeout; cancellation
+is checked again when it returns.
+
 ## Probe model
 
 The common `probe()` path converts FFprobe JSON into frozen container and stream

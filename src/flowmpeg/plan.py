@@ -286,8 +286,11 @@ class Plan:
     ) -> RunResult:
         """Run this plan with the synchronous process runner."""
 
-        from flowmpeg.runner import run
+        from flowmpeg.runner import _raise_cancelled, run
 
+        if cancelled is not None and not callable(cancelled):
+            raise ValueError("Cancellation predicate must be callable")
+        _raise_cancelled(cancelled)
         if cwd is not None and os.fspath(cwd) == "":
             raise ValueError("Working directory cannot be empty")
         self.validate(cwd=cwd)
@@ -295,14 +298,18 @@ class Plan:
         if self.missing_audio_fallback is not None:
             from flowmpeg.probe import probe
 
-            has_audio = all(
-                probe(
+            has_audio = True
+            for source in self.audio_probe_sources:
+                _raise_cancelled(cancelled)
+                audio_streams = probe(
                     _inspection_path(source, cwd),
                     ffprobe=ffprobe,
                     timeout=probe_timeout,
                 ).audio_streams
-                for source in self.audio_probe_sources
-            )
+                _raise_cancelled(cancelled)
+                if not audio_streams:
+                    has_audio = False
+                    break
             selected = (
                 replace(
                     self,
