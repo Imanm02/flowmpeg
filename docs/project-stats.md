@@ -22,8 +22,8 @@ source change.
 | FFmpeg integration tests | 64 | Pytest markers |
 | Documentation pages | 26 | `docs/*.md` |
 | Documented command lines | 682 | Markdown code lines |
-| Completed roadmap items | 170 | `ROADMAP.md` |
-| Open roadmap items | 1 | `ROADMAP.md` |
+| Completed roadmap items | 171 | `ROADMAP.md` |
+| Open roadmap items | 0 | `ROADMAP.md` |
 
 ## Category matrix
 

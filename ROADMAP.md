@@ -175,8 +175,9 @@ only a discussion or test placeholder.
 - Fixed-region blur does not track a moving face, plate, or screen area.
 - Compression quality settings do not guarantee a smaller file than every
   possible input. Measure the result before choosing a delivery setting.
-- HDR workflows support static PQ and HLG. Their bounded metadata sample
-  does not certify every frame or preserve Dolby Vision and HDR10+ metadata.
+- HDR workflows support static PQ and HLG. The default metadata sample does
+  not certify every frame. Full-file scans inspect what the decoder exposes;
+  neither mode promises Dolby Vision or HDR10+ metadata preservation.
 - Target-size encoding can reject an oversized candidate. Without overwrite,
   staged publication requires a filesystem with hard-link support.
 - `add-subtitles` creates a selectable MP4 text track. `burn-subtitles` renders
@@ -297,8 +298,9 @@ Useful next work, separate from those bugs:
 
 - [x] Exercise supported FFmpeg versions in a dedicated integration matrix,
   instead of depending on one runner's package version.
-- [ ] Publish the reviewed fixes in a follow-up alpha after the release gates;
-  keep earlier tagged assets unchanged.
+- [x] Publish the reviewed fixes in a follow-up alpha after the release gates;
+  keep earlier tagged assets unchanged. See the
+  [0.2.0a3 release checks](docs/release-checks.md).
 
 ## Release gates
 

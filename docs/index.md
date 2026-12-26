@@ -77,7 +77,7 @@ building one does not start FFmpeg.
 The [FFmpeg compatibility guide](ffmpeg-compatibility.md) lists the pinned
 release-series matrix and how to reproduce its integration builds.
 
-The [0.2.0a2 release checks](release-checks.md) record the tested platforms,
+The [0.2.0a3 release checks](release-checks.md) record the tested platforms,
 fresh-install results, artifact hashes, and limits of the generated media tests.
 
 | Domain | Useful starting commands | Python area |

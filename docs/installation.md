@@ -301,8 +301,8 @@ policy. The module form also works when the Scripts directory is missing from
 
 ### Install user terminal commands
 
-The 0.2.0a2 release includes a script-based command for machines where the
-generated `.exe` is repeatedly blocked. After installing that release, run:
+Releases since 0.2.0a2 include a script-based command for machines where the
+generated `.exe` is repeatedly blocked. After installing Flowmpeg, run:
 
 ```console
 python -m flowmpeg.windows_command install

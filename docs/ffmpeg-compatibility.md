@@ -26,9 +26,10 @@ All four entries run the same generated-media integration suite, including
 phone-video colour and rotation, VFR timing, HDR metadata scans and conversion,
 target-size publication, batch workflows, streaming artifacts, and measured
 quality spans. The build enables x264, x265, Opus, VPX, AOM, libass, and zimg.
-VMAF is optional and is not included in this build profile; its real-media
-test skips when libvmaf is unavailable. A passing matrix does not mean every
-third-party FFmpeg build includes every codec or filter.
+VMAF and SVT-AV1 are optional and are not included in this build profile; their
+real-media tests skip when libvmaf and libsvtav1 are unavailable. All four
+0.2.0a3 jobs passed 87 integration cases with those two skips. A passing matrix
+does not mean every third-party FFmpeg build includes every codec or filter.
 
 These are tested series, not a guarantee for every older patch release or
 every platform-specific build. Versions older than 5.1 are not covered. Newer

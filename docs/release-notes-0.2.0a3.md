@@ -23,6 +23,11 @@ validation, option-value boundaries, cancellation races, sparse frame sampling,
 silent-video caption exports, and corrupt artifact markers. UI queues,
 retention, directory discovery, and HTTP reads now have explicit bounds.
 
+The four-version media matrix caught differences in VFR output timing, blur
+radius limits, edge-silence trimming, and short still-image video duration.
+Those fixes have real-media regression tests. Synthetic MOV fixtures also
+verify their decoded source timestamps before testing tail retention.
+
 ## Try it
 
 ```console
