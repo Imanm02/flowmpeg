@@ -1020,6 +1020,7 @@ function scheduleJobPoll() {
 }
 
 async function loadJobs() {
+  const knownIds = new Set(state.jobs.keys());
   try {
     const data = await api("/api/jobs");
     if (data.historyWarning && state.historyWarning !== data.historyWarning) {
@@ -1027,6 +1028,7 @@ async function loadJobs() {
       showToast(data.historyWarning);
     }
     for (const job of data.jobs) {
+      knownIds.delete(job.id);
       const previous = state.jobs.get(job.id);
       state.jobs.set(job.id, job);
       if (
@@ -1036,6 +1038,9 @@ async function loadJobs() {
       ) {
         showToast(`Job ${job.status}.`);
       }
+    }
+    for (const jobId of knownIds) {
+      state.jobs.delete(jobId);
     }
     renderJobs();
   } catch (error) {

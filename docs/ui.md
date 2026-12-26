@@ -205,6 +205,19 @@ the card is not merely marked failed while the encoder keeps working.
 **Clear finished** removes completed and interrupted job records from memory
 and saved history. It does not delete output media files.
 
+The session accepts at most 20 unfinished submissions, including the running
+job. A full queue returns HTTP 429 and shows a message next to the form; it
+does not start another process. Wait for earlier work to finish before trying
+again. A cancelled queued entry never starts its command, but counts against
+the limit until the worker drains it. Clearing its card cannot bypass this
+bound.
+
+At most 100 job records are kept in memory, including active jobs. When a new
+submission needs room, the oldest finished records are removed from both the
+session and saved history. Running and queued jobs are never removed to make
+room for old results. Browser polling also removes evicted cards. Copy an
+important command or log before it ages out; output media files are unaffected.
+
 ### Local history
 
 Terminal launches save job history by default. The newest 100 public snapshots

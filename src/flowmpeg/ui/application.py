@@ -11,7 +11,7 @@ from flowmpeg.ui.assets import load_asset, render_index
 from flowmpeg.ui.files import create_directory, list_directory
 from flowmpeg.ui.http_types import ApiResponse, json_response
 from flowmpeg.ui.invocation import parse_invocation
-from flowmpeg.ui.jobs import JobManager
+from flowmpeg.ui.jobs import JobManager, JobQueueFullError
 from flowmpeg.ui.preview import preview_invocation
 from flowmpeg.ui.readiness import SystemReadiness, check_readiness
 from flowmpeg.ui.request_data import decode_json_body
@@ -160,6 +160,10 @@ class UiApplication:
                 invocation = parse_invocation(decode_json_body(body))
                 preview = preview_invocation(self.schema, invocation)
                 job = self.jobs.start(preview.arguments, preview.display)
+            except JobQueueFullError as error:
+                return json_response(
+                    {"error": "queue-full", "message": str(error)}, status=429
+                ).with_security_headers()
             except UiValidationError as error:
                 return json_response(
                     {
@@ -226,7 +230,8 @@ class UiApplication:
                     {"error": "job-not-found", "message": "Local job not found"},
                     status=404,
                 ).with_security_headers()
-            if not self.jobs.cancel(job_id):
+            job = self.jobs.cancel_snapshot(job_id)
+            if job is None:
                 status = 404 if self.jobs.get(job_id) is None else 409
                 return json_response(
                     {
@@ -235,9 +240,6 @@ class UiApplication:
                     },
                     status=status,
                 ).with_security_headers()
-            job = self.jobs.get(job_id)
-            if job is None:
-                raise RuntimeError("cancelled job disappeared")
             return json_response(job_data(job), status=202).with_security_headers()
         return json_response(
             {"error": "not-found", "message": "Route not found"},

@@ -20,6 +20,12 @@ from flowmpeg.processes import popen_group_options, stop_process_tree
 from flowmpeg.ui.history import JobHistory
 
 MAX_JOB_OUTPUT = 200_000
+MAX_PENDING_JOBS = 20
+MAX_RETAINED_JOBS = 100
+
+
+class JobQueueFullError(RuntimeError):
+    """The session cannot accept another unfinished submission."""
 
 
 class BoundedOutput:
@@ -113,9 +119,23 @@ class JobManager:
         max_parallel: int = 1,
         runner: JobRunner | None = None,
         history_file: Path | None = None,
+        max_pending: int = MAX_PENDING_JOBS,
+        max_retained: int = MAX_RETAINED_JOBS,
     ) -> None:
-        if max_parallel < 1 or max_parallel > 4:
+        if type(max_parallel) is not int or not 1 <= max_parallel <= 4:
             raise ValueError("max_parallel must be between 1 and 4")
+        if type(max_pending) is not int or not 1 <= max_pending <= MAX_PENDING_JOBS:
+            raise ValueError(f"max_pending must be between 1 and {MAX_PENDING_JOBS}")
+        if (
+            type(max_retained) is not int
+            or not max_pending <= max_retained <= MAX_RETAINED_JOBS
+        ):
+            raise ValueError(
+                f"max_retained must be between max_pending and {MAX_RETAINED_JOBS}"
+            )
+        self._max_pending = max_pending
+        self._max_retained = max_retained
+        self._pending = 0
         self._executor = ThreadPoolExecutor(
             max_workers=max_parallel,
             thread_name_prefix="flowmpeg-ui",
@@ -149,6 +169,7 @@ class JobManager:
                         output=cast(str, record["output"]),
                     )
                     self._jobs[job.id] = job
+                self._prune_finished(self._max_retained)
                 self._persist()
             except (OSError, ValueError, TypeError, RecursionError) as error:
                 self._history_failed(error)
@@ -182,11 +203,30 @@ class JobManager:
         with self._lock:
             if self._closed:
                 raise RuntimeError("job manager is closed")
+            if self._pending >= self._max_pending:
+                raise JobQueueFullError(
+                    f"The local job queue is full ({self._max_pending} pending). "
+                    "Wait for work to finish before submitting another job."
+                )
+            self._prune_finished(self._max_retained - 1)
             job = UiJob(secrets.token_urlsafe(12), arguments, display)
             self._jobs[job.id] = job
             self._persist()
+            self._pending += 1
             self._futures[job.id] = self._executor.submit(self._execute, job)
             return job.snapshot()
+
+    def _prune_finished(self, keep: int) -> None:
+        """Make room by removing the oldest terminal records, never active work."""
+
+        for job in sorted(self._jobs.values(), key=lambda item: item.created_at):
+            if len(self._jobs) <= keep:
+                break
+            with job.lock:
+                if job.status in {JobStatus.QUEUED, JobStatus.RUNNING}:
+                    continue
+            self._jobs.pop(job.id, None)
+            self._futures.pop(job.id, None)
 
     def get(self, job_id: str) -> UiJobSnapshot | None:
         """Return one current job snapshot."""
@@ -218,11 +258,16 @@ class JobManager:
     def cancel(self, job_id: str) -> bool:
         """Cancel a queued or running job."""
 
+        return self.cancel_snapshot(job_id) is not None
+
+    def cancel_snapshot(self, job_id: str) -> UiJobSnapshot | None:
+        """Cancel work and return its snapshot even if retention removes the record."""
+
         with self._lock:
             job = self._jobs.get(job_id)
             future = self._futures.get(job_id)
         if job is None or future is None:
-            return False
+            return None
         process: subprocess.Popen[str] | None = None
         with job.lock:
             if job.status in {
@@ -231,16 +276,16 @@ class JobManager:
                 JobStatus.CANCELLED,
                 JobStatus.INTERRUPTED,
             }:
-                return False
+                return None
             job.cancel_requested = True
-            if future.cancel():
+            if job.status is JobStatus.QUEUED:
                 job.status = JobStatus.CANCELLED
                 job.finished_at = time.time()
             process = job.process
         if process is not None:
             stop_process_tree(process, 2.0)
         self._persist()
-        return True
+        return job.snapshot()
 
     def clear_finished(self) -> int:
         """Remove terminal jobs from the session list."""
@@ -281,10 +326,19 @@ class JobManager:
                 self._history = None
 
     def _execute(self, job: UiJob) -> None:
+        try:
+            self._execute_job(job)
+        finally:
+            with self._lock:
+                self._pending -= 1
+
+    def _execute_job(self, job: UiJob) -> None:
         with job.lock:
             if job.cancel_requested:
                 job.status = JobStatus.CANCELLED
-                job.finished_at = time.time()
+                if job.finished_at is None:
+                    job.finished_at = time.time()
+                job.arguments = ()
                 return
             job.status = JobStatus.RUNNING
             job.started_at = time.time()
@@ -293,7 +347,7 @@ class JobManager:
             returncode = self._runner(job)
         except Exception as error:
             with job.lock:
-                job.output = redact_text(str(error))
+                job.output = redact_text(str(error))[-MAX_JOB_OUTPUT:]
             returncode = -1
         with job.lock:
             job.returncode = returncode
@@ -305,6 +359,7 @@ class JobManager:
                 if returncode == 0
                 else JobStatus.FAILED
             )
+            job.arguments = ()
         self._persist()
 
     def _run_process(self, job: UiJob) -> int:
@@ -359,8 +414,11 @@ __all__ = [
     "BoundedOutput",
     "JobStatus",
     "JobManager",
+    "JobQueueFullError",
     "JobRunner",
     "MAX_JOB_OUTPUT",
+    "MAX_PENDING_JOBS",
+    "MAX_RETAINED_JOBS",
     "UiJob",
     "UiJobSnapshot",
 ]

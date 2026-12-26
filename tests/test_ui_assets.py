@@ -83,3 +83,12 @@ def test_ui_script_exposes_job_copy_actions() -> None:
     assert "Job command copied." in script
     assert "Copy output" in script
     assert "Job output copied." in script
+
+
+def test_ui_polling_removes_evicted_records_without_losing_new_submissions() -> None:
+    script = asset_text("app.js")
+
+    assert "const knownIds = new Set(state.jobs.keys());" in script
+    assert "knownIds.delete(job.id);" in script
+    assert "for (const jobId of knownIds)" in script
+    assert "state.jobs.delete(jobId);" in script
