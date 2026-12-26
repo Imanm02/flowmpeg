@@ -944,7 +944,10 @@ def test_time_and_region_video_shortcuts_build_bounded_graphs() -> None:
     assert "apad=pad_dur=3" in (frozen.filter_graph() or "")
     assert "enable=between(t\\,2\\,4)" in (muted.filter_graph() or "")
     assert "crop=w=100:h=50:x=10:y=20" in (blurred.filter_graph() or "")
-    assert "boxblur=luma_radius=12:luma_power=2:chroma_radius=12" in (
+    assert r"boxblur=luma_radius=min(12\,floor((min(w\,h)-1)/2))" in (
+        blurred.filter_graph() or ""
+    )
+    assert r"chroma_radius=min(12\,floor((min(cw\,ch)-1)/2))" in (
         blurred.filter_graph() or ""
     )
     assert "reverse" in (bounced.filter_graph() or "")

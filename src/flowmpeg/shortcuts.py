@@ -731,10 +731,12 @@ def blur_region(
     region = crop_video(region_source, width=width, height=height, x=x, y=y)
     region = region.filter(
         "boxblur",
-        luma_radius=radius,
+        luma_radius=expr(f"min({radius},floor((min(w,h)-1)/2))"),
         luma_power=power,
-        chroma_radius=min(radius, max(1, min(width, height) // 4)),
+        chroma_radius=expr(f"min({radius},floor((min(cw,ch)-1)/2))"),
         chroma_power=power,
+        alpha_radius=expr(f"min({radius},floor((min(w,h)-1)/2))"),
+        alpha_power=power,
     )
     video = overlay_video(base, region, x=x, y=y, shortest=True)
     return _web_plan(Clip(video, clip.audio), to, (source,), preset, overwrite)

@@ -41,6 +41,12 @@ flowmpeg doctor --command shrink-hdr
 flowmpeg doctor --command shrink-to-size
 ```
 
+Privacy blur treats the requested radius as an upper bound. Each actual luma,
+chroma, and alpha plane uses a radius below half its smaller side. This also
+covers tiny cropped regions and chroma subsampling, where a radius valid for
+luma may be too large for chroma. Inspect the result; fixed-region blur does
+not establish that a moving subject or text is unrecognizable.
+
 ## Reproduce a test build
 
 On Linux with a compiler and the development libraries listed in the CI
