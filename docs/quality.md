@@ -112,6 +112,64 @@ each FFmpeg metric pass:
 flowmpeg quality reference.mov candidate.mp4 --duration 60 --timeout 120
 ```
 
+## Check the measured span, not only the requested window
+
+`start` and `duration` describe the request. Each item in `comparisons` records
+what reached that metric: its name, observed frame count, and first and last
+frame presentation timestamps. The terminal prints these values too. Counters
+are updated while FFmpeg runs; frame lists are not retained.
+
+For a one-second, 10 FPS source, comparing `--start 0.2 --duration 0.4` normally
+observes four frames at filter-output timestamps 0, 0.1, 0.2, and 0.3 seconds.
+The endpoints are relative to the decoded comparison timeline after input
+seeking, not absolute source timecodes. The last timestamp is the start of the
+last compared frame, not its end. Do not interpret `last - first` as the full
+display duration of those frames. Missing observations stay `null`; counts are
+not inferred from duration multiplied by average FPS.
+
+```console
+flowmpeg quality reference.mov candidate.mp4 --start 60 --duration 10 --json
+```
+
+This is useful for spotting a shortened candidate or checking a VFR delivery.
+PSNR and SSIM use separate passes and report their spans separately. The
+framesync filters stop at the shared timeline, but can reuse reference frames
+when input timing differs. A high score does not prove one-to-one frame
+alignment or that every frame of both complete files was compared.
+
+### Non-square pixels
+
+The report includes each source's reported sample aspect ratio and the shared
+decoded `sample_aspect_ratio`. Quarter-turn autorotation swaps the pixel-grid
+dimensions and inverts the ratio before matching. Equivalent positive ratios,
+such as 16:15 and 32:30, match without changing pixels. Different known ratios
+are rejected, even if the stored dimensions match.
+
+| Stored grid | Sample aspect ratio | Displayed shape |
+|---|---|---|
+| 96 by 64 | 4:3 | Equivalent to 128 by 64 square pixels |
+| 96 by 64 | 1:1 | 96 by 64 square pixels |
+
+Those two grids cannot establish the same display geometry. Normalize both
+sources explicitly if the comparison should include a resampling step. For a
+known 96 by 64 source with 4:3 pixels, a square-pixel reference can be built as:
+
+```python
+from flowmpeg import input, output
+
+video = input("anamorphic.mkv").video().filter("scale", w=128, h=64).filter("setsar", sar=1)
+reference = output(video, to="square-reference.mkv", args=("-c:v", "ffv1"))
+print(reference.command())
+```
+
+Run that plan, then compare a candidate with the same normalized grid and
+timing. These dimensions are an illustrative fixture, not a universal tape
+conversion recipe. Unknown or zero SAR remains unknown. An unknown ratio can
+be compared with another unknown or a known square-pixel source, but the
+shared ratio is still `null`. An unknown ratio beside known non-square pixels
+is rejected rather than guessed. These are pixel metrics, not a display or
+HDR perceptual-equivalence certificate.
+
 ## Select video tracks
 
 Track numbers are indexes within each file's video streams:

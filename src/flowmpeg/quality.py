@@ -6,13 +6,26 @@ import math
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Literal, TypeAlias
 
 from flowmpeg.analysis import run_ffmpeg_analysis
 from flowmpeg.diagnostics import display_argv, redact_text
-from flowmpeg.errors import BinaryNotFoundError, ExecutionError, GraphError
-from flowmpeg.probe import MediaInfo, VideoStreamInfo, probe
+from flowmpeg.errors import (
+    BinaryNotFoundError,
+    ExecutionError,
+    GraphError,
+    JobCancelledError,
+)
+from flowmpeg.probe import (
+    MediaInfo,
+    Rational,
+    VideoStreamInfo,
+    _positive_finite_number,
+    probe,
+)
 
 QualityMetric: TypeAlias = Literal["all", "psnr", "ssim", "vmaf"]
 _PAIR = re.compile(
@@ -24,6 +37,37 @@ _VMAF = re.compile(
     r"\bVMAF score:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+|inf))",
     re.IGNORECASE,
 )
+_FRAME = re.compile(r"\bn:\s*\d+\s+pts:\s*\S+\s+pts_time:\s*(\S+)")
+
+
+@dataclass(frozen=True, slots=True)
+class QualitySpan:
+    """Observed output frame count and presentation-time endpoints for one metric."""
+
+    metric: str
+    frames: int | None
+    first_frame_time: float | None
+    last_frame_time: float | None
+
+
+class _SpanParser:
+    def __init__(self) -> None:
+        self.frames = 0
+        self.first: float | None = None
+        self.last: float | None = None
+
+    def feed(self, line: str) -> None:
+        if "showinfo" not in line or (match := _FRAME.search(line)) is None:
+            return
+        self.frames += 1
+        try:
+            value = float(match.group(1))
+        except ValueError:
+            return
+        if math.isfinite(value):
+            if self.first is None:
+                self.first = value
+            self.last = value
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +121,10 @@ class QualityReport:
     ssim: SsimScore | None
     vmaf: VmafScore | None
     elapsed: float
+    reference_sample_aspect_ratio: Rational | None = None
+    candidate_sample_aspect_ratio: Rational | None = None
+    sample_aspect_ratio: Rational | None = None
+    comparisons: tuple[QualitySpan, ...] = ()
 
 
 def measure_quality(
@@ -92,6 +140,7 @@ def measure_quality(
     ffprobe: str = "ffprobe",
     timeout: float | None = None,
     probe_timeout: float | None = 10.0,
+    cancelled: Callable[[], bool] | None = None,
 ) -> QualityReport:
     """Measure visual similarity without writing an output file."""
 
@@ -120,16 +169,27 @@ def measure_quality(
         )
 
     started = time.monotonic()
+
+    def check_cancelled() -> None:
+        if cancelled is not None:
+            if not callable(cancelled):
+                raise GraphError("Quality cancellation must be callable")
+            if cancelled():
+                raise JobCancelledError("Quality measurement was cancelled")
+
+    check_cancelled()
     reference_info = probe(
         reference_text,
         ffprobe=ffprobe,
         timeout=probe_timeout,
     )
+    check_cancelled()
     candidate_info = probe(
         candidate_text,
         ffprobe=ffprobe,
         timeout=probe_timeout,
     )
+    check_cancelled()
     reference_video = _selected_video(
         "Reference",
         reference_info,
@@ -141,6 +201,8 @@ def measure_quality(
         candidate_track,
     )
     width, height = _matching_dimensions(reference_video, candidate_video)
+    sar = _matching_sar(reference_video, candidate_video)
+    spans: list[QualitySpan] = []
 
     psnr = None
     ssim = None
@@ -156,7 +218,8 @@ def measure_quality(
             duration=duration,
             ffmpeg=ffmpeg,
         )
-        stderr = _run_metric(argv, "PSNR measurement", timeout)
+        stderr, span = _run_metric(argv, "psnr", timeout, cancelled)
+        spans.append(span)
         psnr = _parse_psnr(stderr)
         if psnr is None:
             raise _missing_measurement("PSNR", argv, stderr)
@@ -171,7 +234,8 @@ def measure_quality(
             duration=duration,
             ffmpeg=ffmpeg,
         )
-        stderr = _run_metric(argv, "SSIM measurement", timeout)
+        stderr, span = _run_metric(argv, "ssim", timeout, cancelled)
+        spans.append(span)
         ssim = _parse_ssim(stderr)
         if ssim is None:
             raise _missing_measurement("SSIM", argv, stderr)
@@ -186,7 +250,8 @@ def measure_quality(
             duration=duration,
             ffmpeg=ffmpeg,
         )
-        stderr = _run_metric(argv, "VMAF measurement", timeout)
+        stderr, span = _run_metric(argv, "vmaf", timeout, cancelled)
+        spans.append(span)
         vmaf = _parse_vmaf(stderr)
         if vmaf is None:
             raise _missing_measurement("VMAF", argv, stderr)
@@ -204,6 +269,10 @@ def measure_quality(
         ssim,
         vmaf,
         time.monotonic() - started,
+        reference_video.sample_aspect_ratio,
+        candidate_video.sample_aspect_ratio,
+        sar,
+        tuple(spans),
     )
 
 
@@ -282,7 +351,9 @@ def _metric_argv(
         timing += ("-ss", f"{start:g}")
     if duration is not None:
         timing += ("-t", f"{duration:g}")
-    graph = f"[0:v:{candidate_track}][1:v:{reference_track}]{metric}=shortest=1"
+    graph = (
+        f"[0:v:{candidate_track}][1:v:{reference_track}]{metric}=shortest=1,showinfo"
+    )
     return (
         ffmpeg,
         "-hide_banner",
@@ -299,6 +370,8 @@ def _metric_argv(
         "-an",
         "-sn",
         "-dn",
+        "-vsync",
+        "0",
         "-f",
         "null",
         "-",
@@ -309,11 +382,15 @@ def _run_metric(
     argv: tuple[str, ...],
     activity: str,
     timeout: float | None,
-) -> str:
+    cancelled: Callable[[], bool] | None,
+) -> tuple[str, QualitySpan]:
+    span = _SpanParser()
     stderr, returncode = run_ffmpeg_analysis(
         argv,
         timeout=timeout,
-        activity=activity,
+        activity=f"{activity.upper()} measurement",
+        on_line=span.feed,
+        cancelled=cancelled,
     )
     if returncode != 0:
         raise ExecutionError(
@@ -322,7 +399,31 @@ def _run_metric(
             stderr=redact_text(stderr)[-8_000:].strip(),
             command=display_argv(argv),
         )
-    return stderr
+    return stderr, QualitySpan(activity, span.frames or None, span.first, span.last)
+
+
+def _matching_sar(
+    reference: VideoStreamInfo, candidate: VideoStreamInfo
+) -> Rational | None:
+    def decoded(video: VideoStreamInfo) -> Fraction | None:
+        ratio = video.sample_aspect_ratio
+        if ratio is None or ratio.numerator == 0:
+            return None
+        if ratio.numerator < 0 or ratio.denominator < 0:
+            raise GraphError("Quality sample aspect ratios must be positive or unknown")
+        value = Fraction(ratio.numerator, ratio.denominator)
+        return 1 / value if (video.rotation or 0) % 360 in {90, 270} else value
+
+    left, right = decoded(reference), decoded(candidate)
+    if left != right and (
+        left not in {None, Fraction(1)} or right not in {None, Fraction(1)}
+    ):
+        raise GraphError(
+            "Quality inputs must have matching sample aspect ratios after autorotation; normalize non-square pixels explicitly"
+        )
+    if left is None or right is None:
+        return None
+    return Rational(left.numerator, left.denominator)
 
 
 def _missing_measurement(
@@ -413,21 +514,15 @@ def _number(raw: str) -> float | None:
 
 
 def _positive(name: str, value: object) -> None:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-        or value <= 0
-    ):
+    if not _positive_finite_number(value):
         raise GraphError(f"{name} must be positive and finite")
 
 
 def _nonnegative(name: str, value: object) -> None:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-        or value < 0
+    if not (
+        not isinstance(value, bool)
+        and isinstance(value, int | float)
+        and (value == 0 or _positive_finite_number(value))
     ):
         raise GraphError(f"{name} must be nonnegative and finite")
 
@@ -437,6 +532,7 @@ __all__ = [
     "QualityComponent",
     "QualityMetric",
     "QualityReport",
+    "QualitySpan",
     "SsimScore",
     "VmafScore",
     "measure_quality",

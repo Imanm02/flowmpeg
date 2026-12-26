@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report observed quality frame counts, timestamp spans, and sample aspect ratios
+- Reject mismatched non-square-pixel quality inputs instead of guessing geometry
 - Add full-file HDR metadata inspection and an opt-in pre-encode full scan
 - Parse both attribute and key/value FFprobe XML side-data representations
 - Parse analysis events incrementally with bounded lines, queues, logs, and results

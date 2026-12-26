@@ -1166,7 +1166,7 @@ _COMMAND_REQUIREMENTS = {
     "detect-black": ("filter:blackdetect",),
     "detect-scenes": _requirements("filter:metadata", "filter:select"),
     "suggest-crop": ("filter:cropdetect",),
-    "quality": ("filter:psnr", "filter:ssim"),
+    "quality": ("filter:psnr", "filter:ssim", "filter:showinfo"),
 }
 
 _COMMAND_REQUIREMENTS["run-manifest"] = _requirements(

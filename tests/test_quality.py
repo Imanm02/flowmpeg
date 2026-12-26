@@ -52,8 +52,9 @@ def test_quality_measurement_returns_both_metrics(
         *,
         timeout: float | None,
         activity: str,
+        **kwargs: object,
     ) -> tuple[str, int]:
-        del timeout, activity
+        del timeout, activity, kwargs
         calls.append(argv)
         has_psnr = any("psnr=shortest=1" in value for value in argv)
         return (_PSNR if has_psnr else _SSIM), 0

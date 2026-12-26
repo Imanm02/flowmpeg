@@ -4644,6 +4644,23 @@ def _format_quality(result: QualityReport) -> str:
         f"Dimensions: {result.width}x{result.height}",
         f"Window: {window}",
     ]
+    ratio = result.sample_aspect_ratio
+    lines.append(
+        "Decoded sample aspect ratio: "
+        + ("unknown" if ratio is None else f"{ratio.numerator}:{ratio.denominator}")
+    )
+    for span in result.comparisons:
+        first = (
+            "unknown"
+            if span.first_frame_time is None
+            else f"{span.first_frame_time:g}s"
+        )
+        last = (
+            "unknown" if span.last_frame_time is None else f"{span.last_frame_time:g}s"
+        )
+        lines.append(
+            f"{span.metric.upper()} compared: {span.frames if span.frames is not None else 'unknown'} frames, PTS {first} to {last}"
+        )
     if result.psnr is not None:
         lines.extend(
             (
