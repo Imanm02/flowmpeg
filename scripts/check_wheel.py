@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,7 @@ def main() -> int:
                 "missing.mov",
                 "--policy",
                 "sdr",
+                "--full-scan",
                 "-o",
                 "out.mp4",
                 "--dry-run",
@@ -84,9 +86,58 @@ def main() -> int:
                 str(python),
                 "-I",
                 "-c",
-                "from pathlib import Path; import sys, flowmpeg; from flowmpeg.ui.assets import load_asset; assert Path(flowmpeg.__file__).is_relative_to(Path(sys.prefix)); assert all(load_asset(name) is not None for name in ('index.html', 'app.css', 'app.js')); from flowmpeg.ui.history import JobHistory; from flowmpeg import shrink_hdr, shrink_to_size; print('Installed APIs and UI assets passed')",
+                "from pathlib import Path; import sys, flowmpeg; from flowmpeg.ui.assets import load_asset; assert Path(flowmpeg.__file__).is_relative_to(Path(sys.prefix)); assert all(load_asset(name) is not None for name in ('index.html', 'app.css', 'app.js')); from flowmpeg.ui.history import JobHistory; from flowmpeg import shrink_hdr, shrink_to_size, scan_hdr_metadata, WorkflowJob, QualitySpan, AnalysisLimitError; print('Installed APIs and UI assets passed')",
             ),
         ]
+        manifest = root / "delivery.json"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "jobs": [
+                        {
+                            "name": "HDR",
+                            "command": [
+                                "hdr",
+                                "missing.mov",
+                                "--policy",
+                                "sdr",
+                                "--full-scan",
+                                "-o",
+                                "sdr.mp4",
+                            ],
+                        },
+                        {
+                            "name": "Upload",
+                            "command": [
+                                "fit-size",
+                                "sdr.mp4",
+                                "--target-mb",
+                                "24",
+                                "-o",
+                                "upload.mp4",
+                            ],
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        commands.extend(
+            [
+                (str(python), "-I", "-m", "flowmpeg", "scan-hdr", "--help"),
+                (
+                    str(python),
+                    "-I",
+                    "-m",
+                    "flowmpeg",
+                    "manifest",
+                    str(manifest),
+                    "--dry-run",
+                    "--json",
+                ),
+            ]
+        )
         if not args.module_only:
             console = scripts / (
                 "flowmpeg.exe" if sys.platform == "win32" else "flowmpeg"

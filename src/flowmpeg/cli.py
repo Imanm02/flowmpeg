@@ -1998,7 +1998,7 @@ def _add_hdr_scan(
         help="Inspect HDR metadata across every decoded video frame.",
         allow_abbrev=False,
     )
-    _source(parser)
+    parser.add_argument("source", help="Local video path")
     parser.add_argument("--track", type=_nonnegative_int, default=0)
     parser.add_argument("--ffprobe", default="ffprobe")
     parser.add_argument("--timeout", type=_positive_float)

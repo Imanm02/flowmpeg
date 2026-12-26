@@ -17,21 +17,21 @@ installed command is there when I want to run the same kind of job from CMD.
 
 ## Install from GitHub
 
-The follow-up review fixes in [Unreleased](CHANGELOG.md#unreleased) are on
-`main`, not in the tagged 0.2.0a2 wheel. Use the development source command
-below to include them. Earlier release assets have not been replaced.
+The [0.2.0a3 alpha](CHANGELOG.md#020a3) includes the reviewed fixes, full-file
+HDR inspection, measured batch workflows, and quality timeline reports.
+Earlier release assets have not been replaced.
 
 Flowmpeg needs Python 3.10 or newer. FFmpeg and FFprobe can be found through
 `PATH`, or passed by executable path to setup, doctor, probe, and editing
 commands.
 
 ```console
-python -m pip install "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a2/flowmpeg-0.2.0a2-py3-none-any.whl"
+python -m pip install "https://github.com/Imanm02/flowmpeg/releases/download/v0.2.0a3/flowmpeg-0.2.0a3-py3-none-any.whl"
 flowmpeg --version
 flowmpeg setup
 ```
 
-This installs the [0.2.0a2 alpha snapshot](https://github.com/Imanm02/flowmpeg/releases/tag/v0.2.0a2)
+This installs the [0.2.0a3 alpha snapshot](https://github.com/Imanm02/flowmpeg/releases/tag/v0.2.0a3)
 without requiring Git. For the current development checkout, use
 `python -m pip install "git+https://github.com/Imanm02/flowmpeg.git"`.
 
@@ -132,6 +132,7 @@ flowmpeg shrink-batch "recordings/*.MOV" -o small-recordings
 flowmpeg fit-size meeting.mov --target-mb 25 -o meeting-upload.mp4
 flowmpeg hdr phone.mov --policy preserve -o phone-hdr-small.mp4
 flowmpeg hdr phone.mov --policy sdr --crf 24 -o phone-sdr-small.mp4
+flowmpeg scan-hdr phone.mov --timeout 1800 --json
 flowmpeg batch "recordings/*.mov" --name-suffix=-web -o converted
 flowmpeg frames input.mp4 --fps 2 --max-frames 20 -o review-frames
 flowmpeg hls input.mp4 --segment-duration 4 -o delivery-hls

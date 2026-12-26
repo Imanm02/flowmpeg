@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0a3
 
 - Test four pinned FFmpeg release series with checksum-verified source builds
 - Restrict CI jobs to public repositories to avoid metered private runs
