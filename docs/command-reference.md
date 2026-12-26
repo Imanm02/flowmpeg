@@ -6,6 +6,23 @@ This file is generated from `COMMAND_CATALOG`. Run
 Tags describe use cases. Capability groups provide broad doctor checks.
 Exact needs are checked by `flowmpeg doctor --command NAME`.
 
+## Inspect (12)
+
+| Command | Aliases | Input | Output | Tags | Doctor group | Exact needs |
+|---|---|---|---|---|---|---|
+| `scan-hdr` | `hdr-scan` | local video | metadata report | `inspect` | none | none |
+| `probe` | none | media | report | `inspect`, `archive` | none | none |
+| `audit-media` | `audit`, `check-media` | media | report | `inspect` | none | none |
+| `compare` | none | two media files | report | `inspect` | none | none |
+| `quality` | `metrics`, `compare-quality` | reference and candidate video | report | `inspect`, `archive`, `delivery` | `quality-analysis` | `filter:psnr`, `filter:ssim` |
+| `analyze-loudness` | `loudness`, `measure-loudness` | audio | report | `inspect`, `archive` | `audio-processing` | `filter:loudnorm` |
+| `detect-silence` | `silence-report`, `find-silence` | audio | report | `inspect`, `archive` | `audio-processing` | `filter:silencedetect` |
+| `detect-black` | `black-report`, `find-black` | video | report | `inspect`, `archive` | `video-processing` | `filter:blackdetect` |
+| `detect-scenes` | `scenes`, `scene-report`, `find-scenes` | video | report | `inspect`, `archive`, `creator` | `video-processing` | `filter:metadata`, `filter:select` |
+| `suggest-crop` | `crop-report`, `detect-crop` | video | report | `inspect`, `archive`, `creator` | `video-processing` | `filter:cropdetect` |
+| `doctor` | none | none | report | `inspect` | none | none |
+| `setup` | `install-tools` | none | report | `inspect` | none | none |
+
 ## Composition (10)
 
 | Command | Aliases | Input | Output | Tags | Doctor group | Exact needs |
@@ -117,22 +134,6 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `strip-metadata` | `clean-metadata` | media | media | `archive`, `copy`, `privacy` | none | `muxer:matroska` |
 | `remux` | `rewrap`, `copy-container` | media | media | `archive`, `copy`, `delivery` | none | `muxer:matroska` |
 | `tag-media` | `label-media` | media | media | `archive`, `copy` | none | `muxer:mp4` |
-
-## Inspect (11)
-
-| Command | Aliases | Input | Output | Tags | Doctor group | Exact needs |
-|---|---|---|---|---|---|---|
-| `probe` | none | media | report | `inspect`, `archive` | none | none |
-| `audit-media` | `audit`, `check-media` | media | report | `inspect` | none | none |
-| `compare` | none | two media files | report | `inspect` | none | none |
-| `quality` | `metrics`, `compare-quality` | reference and candidate video | report | `inspect`, `archive`, `delivery` | `quality-analysis` | `filter:psnr`, `filter:ssim` |
-| `analyze-loudness` | `loudness`, `measure-loudness` | audio | report | `inspect`, `archive` | `audio-processing` | `filter:loudnorm` |
-| `detect-silence` | `silence-report`, `find-silence` | audio | report | `inspect`, `archive` | `audio-processing` | `filter:silencedetect` |
-| `detect-black` | `black-report`, `find-black` | video | report | `inspect`, `archive` | `video-processing` | `filter:blackdetect` |
-| `detect-scenes` | `scenes`, `scene-report`, `find-scenes` | video | report | `inspect`, `archive`, `creator` | `video-processing` | `filter:metadata`, `filter:select` |
-| `suggest-crop` | `crop-report`, `detect-crop` | video | report | `inspect`, `archive`, `creator` | `video-processing` | `filter:cropdetect` |
-| `doctor` | none | none | report | `inspect` | none | none |
-| `setup` | `install-tools` | none | report | `inspect` | none | none |
 
 ## Help (6)
 

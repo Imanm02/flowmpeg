@@ -9,21 +9,21 @@ source change.
 
 | Measure | Count | Source |
 |---|---:|---|
-| Canonical terminal commands | 94 | `COMMAND_CATALOG` |
-| Generated UI command forms | 94 | UI schema builder |
-| Command aliases | 119 | `COMMAND_CATALOG` |
+| Canonical terminal commands | 95 | `COMMAND_CATALOG` |
+| Generated UI command forms | 95 | UI schema builder |
+| Command aliases | 120 | `COMMAND_CATALOG` |
 | Python shortcut functions | 69 | `shortcuts.__all__` |
-| One-line terminal examples | 96 | CLI example catalog |
+| One-line terminal examples | 97 | CLI example catalog |
 | Stable error identifiers | 16 | CLI error guide |
 | Stable audit findings | 20 | Media audit |
 | Doctor feature groups | 19 | Doctor requirements |
-| Test function definitions | 810 | `tests/test_*.py` |
+| Test function definitions | 820 | `tests/test_*.py` |
 | UI test function definitions | 203 | `tests/test_ui_*.py` |
-| FFmpeg integration tests | 60 | Pytest markers |
+| FFmpeg integration tests | 61 | Pytest markers |
 | Documentation pages | 24 | `docs/*.md` |
-| Documented command lines | 667 | Markdown code lines |
-| Completed roadmap items | 166 | `ROADMAP.md` |
-| Open roadmap items | 5 | `ROADMAP.md` |
+| Documented command lines | 670 | Markdown code lines |
+| Completed roadmap items | 167 | `ROADMAP.md` |
+| Open roadmap items | 4 | `ROADMAP.md` |
 
 ## Category matrix
 
@@ -32,6 +32,7 @@ counts distinct canonical commands with at least one built-in example.
 
 | Category | Commands | Aliases | Examples | Coverage | Python | Bar |
 |---|---:|---:|---:|---:|---:|---|
+| inspect | 12 | 17 | 12 | 12/12 (100%) | 0 | `############` |
 | composition | 10 | 10 | 10 | 10/10 (100%) | 9 | `##########` |
 | video | 27 | 38 | 29 | 27/27 (100%) | 21 | `###########################` |
 | audio | 21 | 29 | 21 | 21/21 (100%) | 14 | `#####################` |
@@ -39,7 +40,6 @@ counts distinct canonical commands with at least one built-in example.
 | images | 7 | 9 | 7 | 7/7 (100%) | 6 | `#######` |
 | subtitles | 4 | 5 | 4 | 4/4 (100%) | 4 | `####` |
 | metadata | 3 | 4 | 3 | 3/3 (100%) | 2 | `###` |
-| inspect | 11 | 16 | 11 | 11/11 (100%) | 0 | `###########` |
 | help | 6 | 4 | 6 | 6/6 (100%) | 0 | `######` |
 
 ## Use-case coverage
@@ -54,7 +54,7 @@ The bar uses one `#` per canonical command carrying the tag.
 | creator | 54 | 56 | `######################################################` |
 | delivery | 28 | 29 | `############################` |
 | discover | 6 | 6 | `######` |
-| inspect | 11 | 11 | `###########` |
+| inspect | 12 | 12 | `############` |
 | podcast | 21 | 21 | `#####################` |
 | privacy | 4 | 4 | `####` |
 | silent-input | 39 | 40 | `#######################################` |

@@ -271,7 +271,7 @@ Useful next work, separate from those bugs:
 
 ### Media delivery
 
-- [ ] Offer a full-file HDR metadata scan for users who need more than the
+- [x] Offer a full-file HDR metadata scan for users who need more than the
   bounded sample. Keep memory bounded and support cancellation and timeouts.
 - [ ] Define saved batch jobs for measured workflows such as `fit-size` and
   `hdr`, including staged results and per-job failure reporting.

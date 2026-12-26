@@ -30,6 +30,7 @@ from flowmpeg.errors import (
     GraphError,
     JobTimeoutError,
 )
+from flowmpeg.hdr_scan import scan_hdr_metadata
 from flowmpeg.plan import Plan, output
 from flowmpeg.probe import MediaInfo, probe, probe_raw
 from flowmpeg.progress import Progress
@@ -49,6 +50,8 @@ class HdrResult:
     policy: HdrPolicy
     source_transfer: str
     static_metadata: tuple[str, ...]
+    metadata_scan: str = "sample"
+    scanned_frames: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +67,7 @@ class HdrWorkflow:
     preset: EncoderPreset = "medium"
     include_audio: bool = True
     overwrite: bool = False
+    full_scan: bool = False
 
     def __post_init__(self) -> None:
         _validate_paths(self.source, self.destination, self.overwrite)
@@ -82,10 +86,15 @@ class HdrWorkflow:
         )
         if not isinstance(self.include_audio, bool):
             raise GraphError("Include audio must be Boolean")
+        if not isinstance(self.full_scan, bool):
+            raise GraphError("Full scan must be Boolean")
 
     def plan(self, info: MediaInfo, sample: Mapping[str, object]) -> Plan:
         """Build a plan from explicit source tags and sampled frame metadata."""
 
+        return self._plan(info, _static_parameters(sample))
+
+    def _plan(self, info: MediaInfo, metadata: tuple[str, ...]) -> Plan:
         if not info.video_streams:
             raise GraphError("HDR compression requires a video stream")
         source_video = info.video_streams[0]
@@ -99,7 +108,6 @@ class HdrWorkflow:
             raise GraphError(
                 "HDR input requires known BT.2020 primaries, PQ or HLG transfer, BT.2020 nonconstant matrix, and range"
             )
-        metadata = _static_parameters(sample)
         clip = input(_source_path(self.source))
         video = clip.video()
         if self.policy == "sdr":
@@ -186,6 +194,11 @@ class HdrWorkflow:
             if preserve
             else "BT.709, limited range; Hable tone mapping (desat=2, npl=100)"
         )
+        scan_description = (
+            "Scan every decoded frame for metadata; reject detected dynamic HDR"
+            if self.full_scan
+            else "Sample up to 64 packets for static metadata; reject detected dynamic HDR"
+        )
         return (
             f"Source: {redact_text(self.source)}\nPolicy: {self.policy}\n"
             f"FFmpeg: {redact_text(ffmpeg)}\n"
@@ -198,7 +211,7 @@ class HdrWorkflow:
             "Container: MP4 with faststart; general metadata is not copied\n"
             "Time range: full media\n"
             "Require explicit BT.2020 PQ or HLG input tags\n"
-            "Sample up to 64 packets for static metadata; reject detected dynamic HDR\n"
+            f"{scan_description}\n"
             f"Static HDR metadata: {'pass sampled values to x265' if preserve else 'remove after conversion'}\n"
             "Pending probe: source tags, audio presence, metadata, final argv\n"
             "Required capabilities are checked for the selected policy\n"
@@ -229,13 +242,26 @@ class HdrWorkflow:
             source, ffprobe=ffprobe, timeout=_probe_limit(deadline, probe_timeout)
         )
         _check_cancelled(cancelled)
-        sample = probe_raw(
-            source,
-            ffprobe=ffprobe,
-            timeout=_probe_limit(deadline, probe_timeout),
-            video_packets=64,
-        )
-        plan = self.plan(info, sample)
+        scanned_frames = None
+        if self.full_scan:
+            report = scan_hdr_metadata(
+                source,
+                ffprobe=ffprobe,
+                timeout=_remaining(deadline),
+                cancelled=cancelled,
+            )
+            report.require_static()
+            metadata = report.static_parameters
+            scanned_frames = report.frames_scanned
+        else:
+            sample = probe_raw(
+                source,
+                ffprobe=ffprobe,
+                timeout=_probe_limit(deadline, probe_timeout),
+                video_packets=64,
+            )
+            metadata = _static_parameters(sample)
+        plan = self._plan(info, metadata)
         filters = {"format", "scale"}
         if self.fps is not None:
             filters.add("fps")
@@ -268,7 +294,7 @@ class HdrWorkflow:
             _remaining(deadline)
             _publish(candidate, target, self.source, self.overwrite)
         fields = (
-            tuple(part.split("=", 1)[0] for part in _static_parameters(sample))
+            tuple(part.split("=", 1)[0] for part in metadata)
             if self.policy == "preserve"
             else ()
         )
@@ -278,6 +304,8 @@ class HdrWorkflow:
             self.policy,
             cast(str, info.video_streams[0].color_transfer),
             fields,
+            "full" if self.full_scan else "sample",
+            scanned_frames,
         )
 
 
@@ -292,6 +320,7 @@ def shrink_hdr(
     preset: EncoderPreset = "medium",
     include_audio: bool = True,
     overwrite: bool = False,
+    full_scan: bool = False,
 ) -> HdrWorkflow:
     """Build an explicit HDR workflow without reading input files."""
 
@@ -305,6 +334,7 @@ def shrink_hdr(
         preset,
         include_audio,
         overwrite,
+        full_scan,
     )
 
 

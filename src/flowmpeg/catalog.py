@@ -35,6 +35,14 @@ MANIFEST_COMMANDS = frozenset(
 
 _BASE_COMMAND_CATALOG = (
     CommandSpec(
+        "scan-hdr",
+        "inspect",
+        "Inspect HDR metadata across the full video",
+        ("hdr-scan",),
+        input_kind="local video",
+        output_kind="metadata report",
+    ),
+    CommandSpec(
         "run-manifest",
         "composition",
         "Run a saved JSON batch",

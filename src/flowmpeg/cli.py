@@ -55,6 +55,7 @@ from flowmpeg.errors import (
     ProbeError,
 )
 from flowmpeg.hdr import shrink_hdr
+from flowmpeg.hdr_scan import scan_hdr_metadata
 from flowmpeg.loudness import LoudnessMeasurement, measure_loudness
 from flowmpeg.manifests import load_batch_manifest
 from flowmpeg.plan import Plan
@@ -122,6 +123,7 @@ class _Example:
 
 
 _BASE_EXAMPLES = (
+    _Example("inspect", "flowmpeg scan-hdr phone.mov --timeout 300 --json"),
     _Example("composition", "flowmpeg run-manifest jobs.json --dry-run"),
     _Example("video", "flowmpeg convert recording.mov -o recording.mp4"),
     _Example("video", 'flowmpeg batch "recordings/*.mov" -o converted'),
@@ -622,6 +624,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_shrink_video(commands)
     _add_target_size(commands)
     _add_hdr_compression(commands)
+    _add_hdr_scan(commands)
     _add_reframe(commands)
     _add_social_video(commands)
     _add_frame_rate(commands)
@@ -1968,11 +1971,58 @@ def _add_hdr_compression(
         help="Encoder speed preset",
     )
     _audio_toggle(parser)
+    parser.add_argument(
+        "--full-scan",
+        action="store_true",
+        help="Inspect every decoded video frame before encoding",
+    )
     _output(parser)
     parser.add_argument(
         "--json", action="store_true", help="Print colour policy and measured bytes"
     )
     parser.set_defaults(handler=_run_hdr_compression)
+
+
+def _add_hdr_scan(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    parser = commands.add_parser(
+        "scan-hdr",
+        aliases=["hdr-scan"],
+        help="Inspect HDR metadata across every decoded video frame.",
+        allow_abbrev=False,
+    )
+    _source(parser)
+    parser.add_argument("--track", type=_nonnegative_int, default=0)
+    parser.add_argument("--ffprobe", default="ffprobe")
+    parser.add_argument("--timeout", type=_positive_float)
+    parser.add_argument("--json", action="store_true")
+    parser.set_defaults(handler=_run_hdr_scan)
+
+
+def _run_hdr_scan(args: argparse.Namespace) -> int:
+    report = scan_hdr_metadata(
+        args.source, track=args.track, ffprobe=args.ffprobe, timeout=args.timeout
+    )
+    if args.json:
+        print(
+            json.dumps(
+                _redact_json({"schema_version": 1, **asdict(report)}),
+                indent=2,
+                sort_keys=True,
+            )
+        )
+    else:
+        print(f"HDR metadata scan: {report.frames_scanned} decoded frames")
+        print(f"Source: {redact_text(report.source)}")
+        print(f"Metadata types: {', '.join(report.metadata_types) or 'none reported'}")
+        print(
+            f"Dynamic metadata: {', '.join(report.dynamic_metadata) or 'none reported'}"
+        )
+        print(
+            f"Changing static metadata: {'yes' if report.changing_static_metadata else 'no'}"
+        )
+    return 0
 
 
 def _add_target_size(
@@ -3272,6 +3322,7 @@ def _run_hdr_compression(args: argparse.Namespace) -> int:
         preset=args.preset,
         include_audio=args.include_audio,
         overwrite=args.overwrite,
+        full_scan=args.full_scan,
     )
     if args.explain or args.dry_run:
         print(workflow.explain(args.ffmpeg))
@@ -3296,6 +3347,8 @@ def _run_hdr_compression(args: argparse.Namespace) -> int:
         "policy": result.policy,
         "source_transfer": result.source_transfer,
         "static_metadata": result.static_metadata,
+        "metadata_scan": result.metadata_scan,
+        "scanned_frames": result.scanned_frames,
         "actual_bytes": result.actual_bytes,
         "output": args.output,
     }

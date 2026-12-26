@@ -165,6 +165,44 @@ that sample, so do not use this as a Dolby Vision or HDR10+ retention workflow.
 Keep the camera original. Tone mapping is a delivery choice, not a claim of
 matching every display's HDR rendering.
 
+### Inspect metadata across the full video
+
+For a long camera recording, I use the full scan when checking only the first
+packets is not enough:
+
+```console
+flowmpeg scan-hdr phone.mov --timeout 1800 --json
+flowmpeg hdr phone.mov --policy preserve --full-scan --timeout 3600 -o hdr-share.mp4 --json
+flowmpeg hdr phone.mov --policy sdr --full-scan --timeout 3600 -o sdr-share.mp4 --json
+```
+
+`scan-hdr` decodes the selected video track to its end and reports the number
+of decoded frames, observed metadata types, detected dynamic metadata, and
+changing static values. It does not encode or write a media file. Use `--track
+1` for the second video stream. This is a local-file inspection; a timeout,
+cancellation, unreadable source, or incomplete probe fails instead of returning
+a partial report as complete.
+
+`hdr --full-scan` performs that scan before encoding. It rejects detected
+dynamic metadata and changing static values before starting an encoder, then
+uses consistent static values for the selected policy. Its JSON result includes
+`metadata_scan: "full"` and `scanned_frames`; the normal sample mode reports
+`metadata_scan: "sample"` and `scanned_frames: null`. A full scan shares the
+workflow timeout with probing and encoding. It is not limited to the normal
+10 second per-probe timeout, and it may take as long as decoding the video.
+
+The scan retains counters and a small metadata set, not a frame list. Completed
+XML elements are removed as they are read; lines, queue size, nesting depth,
+and the number of distinct metadata types are bounded. `Ctrl+C` stops FFprobe's
+process tree. Python's `scan_hdr_metadata()` also accepts a `cancelled` callback.
+
+This is a report of side data exposed by the installed FFprobe decoder, not
+a certificate that a file contains no unsupported bitstream metadata. Missing
+dynamic metadata is reported as none observed, not proof that Dolby Vision or
+HDR10+ can be preserved. Keep the original and inspect the intended player.
+See the [FFprobe writer documentation](https://ffmpeg.org/ffprobe.html#Writers)
+for the underlying structured output.
+
 Both workflows stage their candidate beside the destination. An existing
 destination remains intact after encoding failure or cancellation, even when
 overwrite was allowed. The same hard-link publication rule as `fit-size`

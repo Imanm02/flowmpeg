@@ -52,6 +52,7 @@ The bounded queue applies backpressure rather than dropping diagnostic events.
 | Where is the picture black? | `find-black` | Black picture intervals |
 | Where does the picture change sharply? | `scenes` | Timecodes and scene scores |
 | What border crop is stable? | `crop-report` | Ranked crop rectangles |
+| What HDR metadata appears later in a video? | `scan-hdr` | Full decoded-frame metadata summary |
 | Can this machine run a command? | `doctor --command NAME` | Exact capability checks |
 
 Add `--json` when another program will read the result. Human reports favor

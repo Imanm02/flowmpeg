@@ -227,11 +227,13 @@ def test_explicit_hdr_encode_keeps_ten_bit_colour_signalling(
 
 @pytest.mark.integration
 @pytest.mark.parametrize("policy", ["preserve", "sdr"])
+@pytest.mark.parametrize("full_scan", [False, True])
 def test_hdr_workflow_encodes_pq_and_hlg_with_explicit_policy(
     hdr_source: tuple[Path, str],
     tools: tuple[str, str],
     tmp_path: Path,
     policy: HdrPolicy,
+    full_scan: bool,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     source, transfer = hdr_source
@@ -243,10 +245,13 @@ def test_hdr_workflow_encodes_pq_and_hlg_with_explicit_policy(
         max_height=48,
         preset="ultrafast",
         include_audio=False,
+        full_scan=full_scan,
     ).run(ffmpeg=tools[0], ffprobe=tools[1], timeout=30)
     video = probe(target, ffprobe=tools[1]).video_streams[0]
     assert (video.width, video.height) == (72, 48)
     assert result.actual_bytes == target.stat().st_size
+    assert result.metadata_scan == ("full" if full_scan else "sample")
+    assert result.scanned_frames == (6 if full_scan else None)
     assert not list(tmp_path.glob(".flowmpeg-hdr-*"))
     assert video.color_transfer == (transfer if policy == "preserve" else "bt709")
     assert video.pixel_format == ("yuv420p10le" if policy == "preserve" else "yuv420p")

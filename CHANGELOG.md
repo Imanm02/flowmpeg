@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add full-file HDR metadata inspection and an opt-in pre-encode full scan
+- Parse both attribute and key/value FFprobe XML side-data representations
 - Parse analysis events incrementally with bounded lines, queues, logs, and results
 - Support cancellation callbacks for detection and loudness analysis
 - Budget target-size audio and video over separate estimated timelines
