@@ -47,6 +47,11 @@ covers tiny cropped regions and chroma subsampling, where a radius valid for
 luma may be too large for chroma. Inspect the result; fixed-region blur does
 not establish that a moving subject or text is unrecognizable.
 
+Edge-silence trimming uses peak detection with a 20 ms window in both passes.
+The reverse-and-scan RMS combination can produce empty audio on FFmpeg 5.1,
+even for a short non-silent input. The threshold is a detection choice, not
+an EBU loudness measurement. Internal pauses remain in the recording.
+
 ## Reproduce a test build
 
 On Linux with a compiler and the development libraries listed in the CI

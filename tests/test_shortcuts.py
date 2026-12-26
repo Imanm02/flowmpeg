@@ -977,6 +977,7 @@ def test_audio_cleanup_shortcuts_build_expected_chains() -> None:
     trimmed_graph = trimmed.filter_graph() or ""
     assert "atrim=end=120" in trimmed_graph
     assert trimmed_graph.count("silenceremove=") == 2
+    assert trimmed_graph.count("detection=peak:window=0.02") == 2
     assert "aformat=channel_layouts=mono" in (mono.filter_graph() or "")
 
 
@@ -1749,6 +1750,37 @@ def test_trim_silence_runs_with_bounded_audio(
     ).run(ffmpeg=ffmpeg, timeout=10)
 
     assert probe(target).duration == pytest.approx(0.2, abs=0.1)
+
+
+@pytest.mark.integration
+def test_edge_silence_trim_keeps_internal_pauses(tmp_path: Path) -> None:
+    from flowmpeg import detect_silence
+
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required")
+    source, target = tmp_path / "signal.wav", tmp_path / "trimmed.wav"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            r"aevalsrc=if(between(t\,0.1\,0.2)+between(t\,0.3\,0.4)\,0.2\,0):s=48000:d=0.5",
+            str(source),
+        ],
+        check=True,
+        timeout=15,
+    )
+    shortcuts.trim_silence(
+        source, target, duration=0.5, threshold_db=-60, minimum=0.01
+    ).run(ffmpeg=ffmpeg, timeout=10)
+    duration = probe(target).duration
+    assert duration is not None and 0.25 <= duration <= 0.38
+    report = detect_silence(target, ffmpeg=ffmpeg, minimum_duration=0.05, noise_db=-60)
+    assert report.total_silence >= 0.07
 
 
 @pytest.mark.integration

@@ -2012,6 +2012,8 @@ def trim_silence(
         "start_periods": 1,
         "start_duration": minimum,
         "start_threshold": f"{threshold_db:g}dB",
+        "detection": "peak",
+        "window": 0.02,
     }
     audio = _audio_track(source, track).filter("atrim", end=duration)
     audio = audio.filter("asetpts", expr("PTS-STARTPTS"))

@@ -2,6 +2,7 @@
 
 ## 0.2.0a3
 
+- Keep reversed edge-silence scans from returning empty audio on FFmpeg 5.1
 - Bound privacy blur radii against each actual plane's strict size limit
 - Select explicit timestamp passthrough when compression keeps source frame timing
 - Test four pinned FFmpeg release series with checksum-verified source builds
