@@ -2,6 +2,7 @@
 
 ## 0.2.0a3
 
+- Prevent encoder lookahead from extending short still-image audio videos
 - Keep reversed edge-silence scans from returning empty audio on FFmpeg 5.1
 - Bound privacy blur radii against each actual plane's strict size limit
 - Select explicit timestamp passthrough when compression keeps source frame timing

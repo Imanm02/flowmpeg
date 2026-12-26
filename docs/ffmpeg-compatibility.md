@@ -52,6 +52,11 @@ The reverse-and-scan RMS combination can produce empty audio on FFmpeg 5.1,
 even for a short non-silent input. The threshold is a detection choice, not
 an EBU loudness measurement. Internal pauses remain in the recording.
 
+Still-image videos and audiograms disable H.264 B-frames and rate-control
+lookahead. This lets `-shortest` react to short audio without first queueing
+seconds of video, including on FFmpeg 5.1. Output duration still follows frame
+granularity and audio encoder padding, not a sample-exact container end time.
+
 ## Reproduce a test build
 
 On Linux with a compiler and the development libraries listed in the CI

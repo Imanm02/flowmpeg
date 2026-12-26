@@ -1641,7 +1641,7 @@ def still_image_video(
         (image, audio_source),
         preset,
         overwrite,
-        ("-shortest", "-tune", "stillimage"),
+        ("-shortest", "-rc-lookahead", "0", "-bf", "0", "-tune", "stillimage"),
     )
 
 
@@ -2424,7 +2424,7 @@ def podcast_audiogram(
         (audio_source, cover_image),
         "web",
         overwrite,
-        ("-shortest", "-tune", "stillimage"),
+        ("-shortest", "-rc-lookahead", "0", "-bf", "0", "-tune", "stillimage"),
     )
 
 

@@ -703,6 +703,8 @@ def test_still_image_video_scopes_loop_to_image_input() -> None:
         "voice.wav",
     )
     assert argv[-3:] == ("-tune", "stillimage", "episode.mp4")
+    assert argv[argv.index("-rc-lookahead") + 1] == "0"
+    assert argv[argv.index("-bf") + 1] == "0"
     assert "-shortest" in argv
 
 
