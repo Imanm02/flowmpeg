@@ -13,6 +13,7 @@ from typing import Literal, cast
 from flowmpeg.compression import (
     _check_cancelled,
     _check_target,
+    _compression_geometry,
     _deadline,
     _probe_limit,
     _progress_duration,
@@ -174,13 +175,35 @@ class HdrWorkflow:
     def explain(self, ffmpeg: str = "ffmpeg") -> str:
         """Describe preflight and publication without inspecting media."""
 
-        del ffmpeg
+        preserve = self.policy == "preserve"
+        video = (
+            "HEVC (libx265), yuv420p10le, hvc1 tag"
+            if preserve
+            else "H.264 (libx264), yuv420p"
+        )
+        colour = (
+            "BT.2020, source PQ or HLG transfer and range"
+            if preserve
+            else "BT.709, limited range; Hable tone mapping (desat=2, npl=100)"
+        )
         return (
             f"Source: {redact_text(self.source)}\nPolicy: {self.policy}\n"
+            f"FFmpeg: {redact_text(ffmpeg)}\n"
+            f"Video: first video track, {video}\n"
+            f"Rate control: CRF {self.crf}, preset {self.preset}\n"
+            f"{_compression_geometry(self.max_height, self.fps)}\n"
+            f"Colour: {colour}\n"
+            f"Audio: {'first audio track if present, AAC 96 kbit/s' if self.include_audio else 'disabled'}\n"
+            "Other tracks: subtitles, extra audio, and data are not selected\n"
+            "Container: MP4 with faststart; general metadata is not copied\n"
+            "Time range: full media\n"
             "Require explicit BT.2020 PQ or HLG input tags\n"
             "Sample up to 64 packets for static metadata; reject detected dynamic HDR\n"
-            "Keep 10-bit HEVC and static metadata, or tone map to 8-bit BT.709 H.264\n"
+            f"Static HDR metadata: {'pass sampled values to x265' if preserve else 'remove after conversion'}\n"
+            "Pending probe: source tags, audio presence, metadata, final argv\n"
+            "Required capabilities are checked for the selected policy\n"
             "Stage the candidate and publish only on success\n"
+            f"Overwrite: {'allowed after a successful encode' if self.overwrite else 'no'}\n"
             f"Output: {redact_text(self.destination)}"
         )
 

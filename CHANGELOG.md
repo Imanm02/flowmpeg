@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show compression settings and execution controls before source-dependent probing
 - Bound live UI submissions and job retention, including cancelled queue entries
 - Keep cancellation responses valid when a job record is cleared concurrently
 - Limit local HTTP request reads and reject incomplete or ambiguous bodies

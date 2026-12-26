@@ -3245,6 +3245,22 @@ def _run_media(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compression_execution_details(args: argparse.Namespace) -> str:
+    timeout = "none" if args.timeout is None else f"{args.timeout:g} s"
+    duration = (
+        "automatic from probed media"
+        if args.expected_duration is None
+        else f"{args.expected_duration:g} s (progress only)"
+    )
+    return (
+        f"FFprobe: {redact_text(args.ffprobe)}\n"
+        f"Probe timeout: {args.probe_timeout:g} s per lookup, within workflow deadline\n"
+        f"Workflow timeout: {timeout}\n"
+        f"Expected duration: {duration}\n"
+        f"Progress during run: {'enabled' if args.progress else 'disabled'}"
+    )
+
+
 def _run_hdr_compression(args: argparse.Namespace) -> int:
     workflow = shrink_hdr(
         args.source,
@@ -3259,6 +3275,7 @@ def _run_hdr_compression(args: argparse.Namespace) -> int:
     )
     if args.explain or args.dry_run:
         print(workflow.explain(args.ffmpeg))
+        print(_compression_execution_details(args))
     if args.dry_run:
         return 0
     progress = _ProgressPrinter(sys.stderr) if args.progress else None
@@ -3307,6 +3324,7 @@ def _run_target_size(args: argparse.Namespace) -> int:
     )
     if args.explain or args.dry_run:
         print(workflow.explain(args.ffmpeg))
+        print(_compression_execution_details(args))
     if args.dry_run:
         return 0
     progress = _ProgressPrinter(sys.stderr) if args.progress else None

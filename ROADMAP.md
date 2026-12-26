@@ -279,7 +279,7 @@ Useful next work, separate from those bugs:
   avoidable oversized candidates without clipping either track.
 - [ ] Report sample aspect ratios and the compared frame/time span alongside
   quality scores, with explicit rules for non-square pixels.
-- [ ] Show all known compression settings in workflow dry runs, even when
+- [x] Show all known compression settings in workflow dry runs, even when
   source-dependent argv cannot be finalized until probing.
 
 ### Resource bounds

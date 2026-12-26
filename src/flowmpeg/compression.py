@@ -182,13 +182,22 @@ class TargetSizeWorkflow:
     def explain(self, ffmpeg: str = "ffmpeg") -> str:
         """Describe the workflow without probing or writing files."""
 
-        del ffmpeg
         return (
             f"Source: {redact_text(self.source)}\n"
             f"Target: at most {self.target_bytes} bytes\n"
-            "Probe duration and audio, then allocate H.264 and AAC bitrates\n"
+            f"FFmpeg: {redact_text(ffmpeg)}\n"
+            "Video: first video track, H.264 (libx264), yuv420p\n"
+            "Rate control: two-pass bitrate, preset medium; CRF is not used\n"
+            f"{_compression_geometry(self.max_height, self.fps)}\n"
+            f"Audio: {f'first audio track if present, AAC {self.audio_kbps} kbit/s' if self.include_audio else 'disabled'}\n"
+            "Other tracks: subtitles, extra audio, and data are not selected\n"
+            "Budget reserve: max(5% of target, 65536 bytes)\n"
+            "Time range: full media; the duration estimate does not trim streams\n"
+            "Tagged PQ or HLG input requires a separate SDR conversion\n"
+            "Pending probe: source duration, audio presence, video bitrate, final argv\n"
             "Run two passes in an owned temporary workspace\n"
-            "Publish only after measuring the candidate file\n"
+            "Container: MP4 with faststart; publish only after measuring the candidate\n"
+            f"Overwrite: {'allowed after the size check' if self.overwrite else 'no'}\n"
             f"Output: {redact_text(self.destination)}"
         )
 
@@ -260,6 +269,14 @@ def shrink_to_size(
         include_audio,
         overwrite,
     )
+
+
+def _compression_geometry(max_height: int | None, fps: int | None) -> str:
+    height = "source size" if max_height is None else f"cap height at {max_height} px"
+    timing = (
+        "source timing (no fps filter)" if fps is None else f"{fps} fps (fps filter)"
+    )
+    return f"Geometry: {height}, no upscaling, even dimensions\nFrame rate: {timing}"
 
 
 def _validate_paths(source: str, destination: str, overwrite: bool) -> None:

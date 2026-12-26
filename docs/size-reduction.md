@@ -464,6 +464,76 @@ strict platform cap, leave a little margin, such as `--target-mb 24` for a
 acceptable visual quality, so check the result before sending it. This does
 not preserve HDR; tagged PQ and HLG inputs are rejected before either pass.
 
+## Check settings before a long encode
+
+I preview a delivery job before leaving it running. `fit-size` and `hdr` need
+source measurements before they can produce final FFmpeg arguments, but their
+dry runs still show every chosen encoding setting and execution control.
+They do not start FFmpeg, run FFprobe, or create a candidate.
+
+For a meeting upload below a 25 MB platform limit:
+
+```console
+flowmpeg fit-size meeting.mov --target-mb 24 --max-height 1080 --fps 24 --audio-kbps 64 --timeout 1800 --dry-run -o meeting-upload.mp4
+```
+
+Selected lines from the preview:
+
+```text
+Target: at most 24000000 bytes
+Video: first video track, H.264 (libx264), yuv420p
+Rate control: two-pass bitrate, preset medium; CRF is not used
+Geometry: cap height at 1080 px, no upscaling, even dimensions
+Frame rate: 24 fps (fps filter)
+Audio: first audio track if present, AAC 64 kbit/s
+Budget reserve: max(5% of target, 65536 bytes)
+Pending probe: source duration, audio presence, video bitrate, final argv
+Overwrite: no
+Workflow timeout: 1800 s
+```
+
+The target is a checked byte limit, not a promise that this budget will look
+good. Remove `--dry-run` to encode, then inspect the result. The 1,800 second
+timeout covers the complete workflow, not a fresh allowance for each pass.
+No audio is invented when a recording is silent.
+
+Compare HDR delivery policies before choosing one:
+
+```console
+flowmpeg hdr phone.mov --policy preserve --max-height 1080 --crf 24 --preset slow -o hdr-share.mp4 --dry-run
+flowmpeg hdr phone.mov --policy sdr --max-height 1080 --crf 24 --preset slow -o older-player.mp4 --dry-run
+```
+
+| Setting | Preserve preview | SDR preview |
+|---|---|---|
+| Encoder | `libx265` | `libx264` |
+| Pixel format | `yuv420p10le` | `yuv420p` |
+| Colour | Source PQ or HLG in BT.2020 | BT.709 limited range |
+| Tone map | None | Hable, with `desat=2` and `npl=100` |
+| Static HDR metadata | Pass sampled values to x265 | Remove after conversion |
+| Frame rate without `--fps` | Source timing, no FPS filter | Source timing, no FPS filter |
+
+The workflow still needs to verify input tags, audio presence, static metadata,
+and installed capabilities before encoding. A dry run does not certify the
+input as static HDR or prove that a required encoder exists. `--preset slow`
+trades encoding time for compression work; it does not change the selected CRF.
+
+For a silent product demo, make the audio decision explicit:
+
+```console
+flowmpeg fit-size demo.mov --target-mb 9 --max-height 720 --fps 30 --no-audio -o demo-share.mp4 --dry-run
+```
+
+Its preview reports `Audio: disabled`, so the eventual video budget does not
+reserve an audio bitrate. In the UI, enable **Dry run** in the command form
+and select **Run locally** to put this description in a job card. **Preview
+command** copies the Flowmpeg command itself; it does not inspect the media.
+
+Compression dry runs are text previews. `--json` applies to a completed result,
+not to this preflight description. Python callers can use `workflow.explain()`
+for the encoding choices; CLI previews also include binary paths, probe and
+workflow timeouts, and progress controls.
+
 ## A byte limit from Python
 
 CRF is a quality setting, not a byte limit. For an upload limit, the Python
