@@ -17,6 +17,10 @@ installed command is there when I want to run the same kind of job from CMD.
 
 ## Install from GitHub
 
+The follow-up review fixes in [Unreleased](CHANGELOG.md#unreleased) are on
+`main`, not in the tagged 0.2.0a2 wheel. Use the development source command
+below to include them. Earlier release assets have not been replaced.
+
 Flowmpeg needs Python 3.10 or newer. FFmpeg and FFprobe can be found through
 `PATH`, or passed by executable path to setup, doctor, probe, and editing
 commands.
@@ -111,6 +115,11 @@ flowmpeg ui --no-browser
 ```
 
 ## One-line terminal jobs
+
+For complete input-to-delivery sequences, see the
+[delivery playbooks](docs/delivery-playbooks.md). The runnable
+[upload-copy example](examples/upload_copy.py) prints measured size data and
+errors as JSON, with a dry-run mode that reads no input media.
 
 ```console
 flowmpeg cut input.mp4 --start 10 --duration 20 -o clip.mp4

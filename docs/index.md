@@ -33,6 +33,7 @@ flowmpeg examples --search subtitle
 | See input and expected output | [Example guide](examples.md) | Files, commands, graph output, explanations |
 | Follow a real production sequence | [Workflow guide](workflows.md) | Social, podcast, archive, subtitle jobs |
 | Build a staged deliverable | [Media playbooks](playbooks.md) | Lesson, podcast, tape review, product demo |
+| Meet a delivery constraint | [Delivery playbooks](delivery-playbooks.md) | Upload caps, HDR recipients, selected tracks, captions, JSON receipts |
 | Process several files | [Batch jobs](batch-jobs.md) | Native batches, cancellation, shell loops |
 | Understand a failure | [Error guide](errors.md) | Exit codes, `FMG` identifiers, recovery steps |
 | Extend the graph layer | [Design notes](design.md) | Nodes, streams, compilation, runner boundary |

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add delivery playbooks and a runnable upload-copy example with measured JSON data
 - Keep UI path and list values from being parsed as executable or overwrite options
 - Skip automatic audio probes when a plan has already been cancelled
 - Keep temporary workspace paths contained across Windows anchors and cwd changes

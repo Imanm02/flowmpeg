@@ -264,19 +264,39 @@ Confirmed bugs from the next review pass:
 - [x] Reject Windows rooted and drive-relative paths in temporary workspaces.
 - [x] Check cancellation before and between automatic audio probes.
 - [x] Prevent UI field values from becoming CLI options that bypass confirmation.
+- [ ] Compare quality inputs after known quarter-turn autorotation instead of
+  rejecting matching decoded frames based on stored dimensions alone.
 
 Useful next work, separate from those bugs:
+
+### Media delivery
 
 - [ ] Offer a full-file HDR metadata scan for users who need more than the
   bounded sample. Keep memory bounded and support cancellation and timeouts.
 - [ ] Define saved batch jobs for measured workflows such as `fit-size` and
   `hdr`, including staged results and per-job failure reporting.
-- [ ] Exercise supported FFmpeg versions in a dedicated integration matrix,
-  instead of depending on one runner's package version.
-- [ ] Parse analysis diagnostics incrementally with explicit resource limits,
-  rather than accumulating all stderr before interpreting events.
 - [ ] Budget mixed-duration audio and video tracks separately to reduce
   avoidable oversized candidates without clipping either track.
+- [ ] Report sample aspect ratios and the compared frame/time span alongside
+  quality scores, with explicit rules for non-square pixels.
+- [ ] Show all known compression settings in workflow dry runs, even when
+  source-dependent argv cannot be finalized until probing.
+
+### Resource bounds
+
+- [ ] Parse analysis diagnostics incrementally with explicit resource limits,
+  rather than accumulating all stderr before interpreting events.
+- [ ] Bound live UI job retention and queue length, not only disk history.
+- [ ] Bound or paginate directory discovery before sorting and stat calls.
+- [ ] Limit HTTP header/body read time so incomplete local clients cannot
+  retain server threads indefinitely.
+
+### Release coverage
+
+- [ ] Exercise supported FFmpeg versions in a dedicated integration matrix,
+  instead of depending on one runner's package version.
+- [ ] Publish the reviewed fixes in a follow-up alpha after the release gates;
+  keep earlier tagged assets unchanged.
 
 ## Release gates
 
