@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Retry temporary source-download failures in CI without bypassing validation
 - Exercise keyboard, preset, folder, and submission flows in a real browser
 - Keep submission cancellation active across command changes and pending responses
 - Choose high automatic UI ports to avoid browser-blocked low port ranges

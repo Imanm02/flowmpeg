@@ -73,6 +73,24 @@ Add `build/ffmpeg/8.0.4/bin` to the test process's PATH, then run
 already downloaded, checksum-matching archive. Source archives and build
 outputs are not part of the Flowmpeg wheel.
 
+Temporary download failures, including a handshake timeout, a reset connection,
+or an HTTP 503 response, get at most three attempts at the same HTTPS origin.
+Retries wait one second, then two seconds; each network operation has a
+30-second socket timeout. A retried response replaces partial bytes instead
+of appending to them. The 64 MiB download bound and pinned checksum still
+apply. Certificate verification failures, permanent HTTP errors such as 404,
+and checksum mismatches fail without retrying or compiling unverified bytes.
+There is no fallback to HTTP or disabled certificate checking.
+
+For an offline Linux build, provide the archive yourself:
+
+```console
+python scripts/build_ffmpeg.py 7.1.6 --archive /srv/sources/ffmpeg-7.1.6.tar.xz
+```
+
+This path skips downloading, not checksum validation. It does not install
+FFmpeg into the system or change Flowmpeg's default executable paths.
+
 Code, tests, examples, build inputs, and CI changes run the native matrix.
 Documentation-only pushes still run the Python, documentation, and package
 checks, but do not compile FFmpeg again. An unknown Git comparison runs the

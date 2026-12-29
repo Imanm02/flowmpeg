@@ -4,18 +4,60 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = Path(__file__).with_name("ffmpeg_versions.json")
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+DOWNLOAD_ATTEMPTS = 3
+
+
+def download_archive(url: str, destination: Path) -> None:
+    """Retry temporary network failures without relaxing source validation."""
+
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with (
+                urllib.request.urlopen(url, timeout=30) as response,
+                destination.open("wb") as output,
+            ):
+                total = 0
+                while chunk := response.read(1024 * 1024):
+                    total += len(chunk)
+                    if total > MAX_ARCHIVE_BYTES:
+                        raise ValueError("FFmpeg archive exceeds its download limit")
+                    output.write(chunk)
+            return
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code not in {408, 425, 429, 500, 502, 503, 504}:
+                raise
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+        except (TimeoutError, ConnectionError, http.client.IncompleteRead):
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+        print(
+            f"Retrying FFmpeg source download (attempt {attempt + 1} of {DOWNLOAD_ATTEMPTS})",
+            file=sys.stderr,
+        )
+        time.sleep(attempt)
 
 
 def versions() -> dict[str, str]:
@@ -95,16 +137,7 @@ def build(version: str, archive: Path | None = None) -> Path:
             shutil.copyfile(archive, source_archive)
         else:
             url = f"https://ffmpeg.org/releases/ffmpeg-{version}.tar.xz"
-            with (
-                urllib.request.urlopen(url, timeout=30) as response,
-                source_archive.open("wb") as output,
-            ):
-                total = 0
-                while chunk := response.read(1024 * 1024):
-                    total += len(chunk)
-                    if total > MAX_ARCHIVE_BYTES:
-                        raise ValueError("FFmpeg archive exceeds its download limit")
-                    output.write(chunk)
+            download_archive(url, source_archive)
         verify_archive(source_archive, pins[version])
         subprocess.run(
             ("tar", "-xJf", str(source_archive), "-C", temporary),
