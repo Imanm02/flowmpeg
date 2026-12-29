@@ -77,3 +77,7 @@ class AnalysisLimitError(FlowmpegError):
 
 class OutputExistsError(FlowmpegError):
     """Raised when an output exists and overwrite is disabled."""
+
+
+class ProtocolLimitError(FlowmpegError):
+    """Raised when process text exceeds the runner's resource contract."""

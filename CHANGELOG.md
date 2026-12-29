@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bound process lines and raw progress records before allocating retained logs
 - Share ordinary plan deadlines across audio probes and encoding
 - Tolerate invalid progress fields and propagate reader errors after child cleanup
 - Share streaming workflow deadlines across probing, encoding, and publication

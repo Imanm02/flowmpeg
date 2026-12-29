@@ -6,6 +6,9 @@ import math
 from dataclasses import dataclass
 from datetime import timedelta
 
+from flowmpeg.errors import ProtocolLimitError
+from flowmpeg.protocol import MAX_PROGRESS_FIELDS, MAX_PROGRESS_RECORD, check_line
+
 
 @dataclass(frozen=True, slots=True)
 class Progress:
@@ -29,22 +32,39 @@ class ProgressParser:
             raise ValueError("Expected duration must be positive and finite")
         self._expected_duration = expected_duration
         self._values: dict[str, str] = {}
+        self._record_size = 0
 
     def feed_line(self, line: str) -> Progress | None:
         """Consume one line and return a completed progress record."""
 
+        try:
+            check_line(line)
+        except ProtocolLimitError:
+            self._values.clear()
+            self._record_size = 0
+            raise
         text = line.strip()
         if not text or "=" not in text:
             return None
         key, value = text.split("=", 1)
         if not key:
             return None
+        if (
+            key not in self._values and len(self._values) >= MAX_PROGRESS_FIELDS
+        ) or self._record_size + len(text) > MAX_PROGRESS_RECORD:
+            self._values.clear()
+            self._record_size = 0
+            raise ProtocolLimitError(
+                "FFmpeg progress record exceeds its field or text limit"
+            )
+        self._record_size += len(text)
         self._values[key] = value
         if key != "progress":
             return None
 
         values = self._values
         self._values = {}
+        self._record_size = 0
         if value not in {"continue", "end"}:
             return None
         return _build_progress(values, self._expected_duration)

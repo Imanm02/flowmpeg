@@ -61,6 +61,7 @@ from flowmpeg.errors import (
     JobTimeoutError,
     OutputExistsError,
     ProbeError,
+    ProtocolLimitError,
 )
 from flowmpeg.hdr import HdrPolicy, HdrResult, HdrWorkflow, shrink_hdr
 from flowmpeg.hdr_scan import HdrMetadataReport, scan_hdr_metadata
@@ -192,6 +193,7 @@ __all__ = [
     "OutputSpec",
     "Plan",
     "ProbeError",
+    "ProtocolLimitError",
     "Progress",
     "PsnrScore",
     "QualityComponent",

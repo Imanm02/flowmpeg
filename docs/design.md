@@ -94,6 +94,27 @@ duration range do not crash the reader. A usable `out_time` clock can supply
 the time when `out_time_us` is invalid. Direct parser duration estimates must
 be positive and finite, matching the runner's control validation.
 
+The runner also bounds input before retaining diagnostic or raw progress
+text. Limits count decoded characters, not encoded file bytes:
+
+| Resource | Limit |
+|---|---:|
+| One stdout or stderr line, excluding its terminator | 16,384 characters |
+| Distinct fields in one progress record, including its terminator | 256 |
+| Received key/value text in one progress record, including repeated keys | 65,536 characters |
+| Default retained redacted stderr tail | 128,000 characters |
+
+Reads request at most one line plus a two-character terminator, even if a
+process never sends a newline. A limit violation raises `ProtocolLimitError`,
+stops the child, and reaches the caller. Records are never reported as valid
+after truncation. Completed records reset the raw-field budget, so a long
+recording is not limited to a fixed number of progress updates.
+
+For a custom media executable that emits an unusually long log line, this
+means a typed failure instead of retaining the entire line in memory. Inspect
+its logging format or metadata; increasing the encoder timeout does not
+increase these memory bounds. The terminal reports the failure as `FMG600`.
+
 Raw media pipes are outside this runner's first contract. They need a separate
 transport design so progress, logs, and media bytes cannot collide.
 

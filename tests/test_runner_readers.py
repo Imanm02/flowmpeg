@@ -30,7 +30,7 @@ def test_progress_reader_errors_stop_the_job_and_reach_the_caller(
     )
 
     class BrokenStream(io.StringIO):
-        def __next__(self) -> NoReturn:
+        def readline(self, size: int | None = -1) -> NoReturn:
             raise failure
 
     class FakeProcess:
@@ -106,7 +106,7 @@ def test_unexpected_reader_error_stops_real_ffmpeg(
         raise failure
 
     class BrokenStream(io.StringIO):
-        def __next__(self) -> NoReturn:
+        def readline(self, size: int | None = -1) -> NoReturn:
             raise failure
 
     def fail_stderr_read(

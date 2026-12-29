@@ -30,6 +30,7 @@ from flowmpeg.pathing import local_path
 from flowmpeg.plan import Plan
 from flowmpeg.processes import popen_group_options, stop_process_tree
 from flowmpeg.progress import Progress, ProgressParser
+from flowmpeg.protocol import bounded_lines
 
 _QueueValue = TypeVar("_QueueValue")
 
@@ -236,7 +237,7 @@ def _read_progress(
     failures: queue.Queue[BaseException],
 ) -> None:
     try:
-        for line in stream:
+        for line in bounded_lines(stream):
             event = parser.feed_line(line)
             if event is not None:
                 _put_latest(events, event)
@@ -367,7 +368,7 @@ def _read_stderr(
     failures: queue.Queue[BaseException] | None = None,
 ) -> None:
     try:
-        for line in stream:
+        for line in bounded_lines(stream):
             tail.append(redact_text(line))
     except BaseException as error:
         if failures is None:
