@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "jobs": [
+    {
+      "name": "Camera master",
+      "command": ["transcode", "camera.mov", "-o", "camera-master.mp4"]
+    },
+    {
+      "name": "Upload copy",
+      "depends_on": ["Camera master"],
+      "command": ["fit-size", "camera-master.mp4", "--target-mb", "24", "-o", "camera-upload.mp4"]
+    },
+    {
+      "name": "Review excerpt",
+      "depends_on": ["Camera master"],
+      "command": ["trim", "camera-master.mp4", "--start", "15", "--duration", "30", "-o", "camera-excerpt.mp4"]
+    },
+    {
+      "name": "Independent slides",
+      "command": ["transcode", "slides.mov", "-o", "slides-review.mp4"]
+    }
+  ]
+}

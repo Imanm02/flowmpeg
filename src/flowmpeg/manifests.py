@@ -8,7 +8,14 @@ import json
 import os
 from pathlib import Path
 
-from flowmpeg.batch import BatchEntry, BatchJob, WorkflowJob, job_outputs
+from flowmpeg.batch import (
+    BatchEntry,
+    BatchJob,
+    WorkflowJob,
+    _validate_dependencies,
+    _validate_jobs,
+    job_outputs,
+)
 from flowmpeg.catalog import MANIFEST_COMMANDS, command_spec
 from flowmpeg.errors import GraphError
 from flowmpeg.pathing import local_path
@@ -57,6 +64,10 @@ def load_batch_manifest(path: str | os.PathLike[str]) -> tuple[BatchEntry, ...]:
     jobs = tuple(_build_job(entry, source.parent) for entry in entries)
     if len({job.name for job in jobs}) != len(jobs):
         raise GraphError("Batch manifest job names must be unique")
+    try:
+        _validate_jobs(jobs)
+    except (TypeError, ValueError) as error:
+        raise GraphError(str(error)) from error
     _validate_destinations(jobs)
     return jobs
 
@@ -107,12 +118,37 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
         build_parser,
     )
 
-    if not isinstance(entry, dict) or set(entry) - {"name", "command", "timeout"}:
-        raise GraphError("Batch jobs accept only name, command, and timeout")
+    if not isinstance(entry, dict) or set(entry) - {
+        "name",
+        "command",
+        "timeout",
+        "depends_on",
+    }:
+        raise GraphError(
+            "Batch jobs accept only name, command, timeout, and depends_on"
+        )
     name = entry.get("name")
-    arguments = entry.get("command")
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
         raise GraphError("Batch job names require 1 to 200 characters")
+    dependencies = entry.get("depends_on", [])
+    if (
+        not isinstance(dependencies, list)
+        or len(dependencies) > MAX_MANIFEST_JOBS
+        or any(
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value) > 200
+            or "\0" in value
+            for value in dependencies
+        )
+    ):
+        raise GraphError("Batch job dependencies require a list of nonempty job names")
+    depends_on = tuple(dependencies)
+    try:
+        _validate_dependencies(name, depends_on)
+    except ValueError as error:
+        raise GraphError(str(error)) from error
+    arguments = entry.get("command")
     if (
         not isinstance(arguments, list)
         or not 1 <= len(arguments) <= 256
@@ -144,10 +180,16 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
                 if spec.name == "shrink-hdr"
                 else _build_size_workflow(args)
             )
-            return WorkflowJob(name, workflow, timeout=entry.get("timeout"))
+            return WorkflowJob(
+                name, workflow, timeout=entry.get("timeout"), depends_on=depends_on
+            )
         plan, duration = _build_media_plan(args)
         return BatchJob(
-            name, plan, expected_duration=duration, timeout=entry.get("timeout")
+            name,
+            plan,
+            expected_duration=duration,
+            timeout=entry.get("timeout"),
+            depends_on=depends_on,
         )
     except (TypeError, ValueError) as error:
         raise GraphError(

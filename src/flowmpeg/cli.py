@@ -3741,7 +3741,11 @@ def _print_batch_dry_run(
     if as_json:
         rows: list[dict[str, object]] = []
         for job in jobs:
-            row: dict[str, object] = {"name": job.name, "outputs": job_outputs(job)}
+            row: dict[str, object] = {
+                "name": job.name,
+                "outputs": job_outputs(job),
+                "depends_on": job.depends_on,
+            }
             if isinstance(job, BatchJob):
                 row["command"] = job.plan.command(ffmpeg)
             else:
@@ -3759,6 +3763,10 @@ def _print_batch_dry_run(
         return
     for index, job in enumerate(jobs, start=1):
         print(f"Job {index}/{len(jobs)}: {redact_text(job.name)}")
+        if job.depends_on:
+            print(
+                "Requires: " + ", ".join(redact_text(name) for name in job.depends_on)
+            )
         print(
             job.plan.command(ffmpeg)
             if isinstance(job, BatchJob)

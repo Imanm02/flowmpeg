@@ -33,10 +33,12 @@ class BatchJob:
     expected_duration: float | None = None
     timeout: float | None = None
     cwd: Pathish | None = None
+    depends_on: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Batch job names cannot be empty")
+        _validate_dependencies(self.name, self.depends_on)
         if not isinstance(self.plan, Plan):
             raise TypeError("Batch jobs require a Plan")
         _optional_positive("Expected duration", self.expected_duration)
@@ -55,10 +57,12 @@ class WorkflowJob:
     workflow: TargetSizeWorkflow | HdrWorkflow
     expected_duration: float | None = None
     timeout: float | None = None
+    depends_on: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Batch job names cannot be empty")
+        _validate_dependencies(self.name, self.depends_on)
         if not isinstance(self.workflow, TargetSizeWorkflow | HdrWorkflow):
             raise TypeError("Workflow jobs require a compression workflow")
         _optional_positive("Expected duration", self.expected_duration)
@@ -90,6 +94,8 @@ class BatchItemResult:
     target_bytes: int | None = None
     hdr_policy: str | None = None
     published: bool | None = None
+    depends_on: tuple[str, ...] = ()
+    blocked_by: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,10 +259,18 @@ def run_batch(
 
     started = time.monotonic()
     items: list[BatchItemResult] = []
+    completed: set[str] = set()
     for index, job in enumerate(values):
         if cancellation.is_cancelled():
             items.extend(_remaining(values[index:], "cancelled", on_item))
             break
+
+        blocked = tuple(name for name in job.depends_on if name not in completed)
+        if blocked:
+            item = _blocked_item(job, blocked)
+            items.append(item)
+            _notify(on_item, item)
+            continue
 
         def report(progress: Progress, current: BatchEntry = job) -> None:
             if on_progress is not None:
@@ -305,6 +319,7 @@ def run_batch(
                 error=redact_text(str(error)),
                 error_type=type(error).__name__,
                 published=False if isinstance(job, WorkflowJob) else None,
+                depends_on=job.depends_on,
             )
             items.append(item)
             _notify(on_item, item)
@@ -326,11 +341,14 @@ def run_batch(
                 published=False
                 if isinstance(job, WorkflowJob) and isinstance(error, TargetSizeError)
                 else None,
+                depends_on=job.depends_on,
             )
             items.append(item)
             _notify(on_item, item)
             if not continue_on_error:
-                items.extend(_remaining(values[index + 1 :], "skipped", on_item))
+                items.extend(
+                    _remaining(values[index + 1 :], "skipped", on_item, completed)
+                )
                 break
         else:
             item = BatchItemResult(
@@ -344,7 +362,9 @@ def run_batch(
                 target_bytes=target_bytes,
                 hdr_policy=hdr_policy,
                 published=True if isinstance(job, WorkflowJob) else None,
+                depends_on=job.depends_on,
             )
+            completed.add(job.name)
             items.append(item)
             _notify(on_item, item)
 
@@ -355,16 +375,38 @@ def _remaining(
     jobs: Iterable[BatchEntry],
     status: Literal["cancelled", "skipped"],
     callback: Callable[[BatchItemResult], None] | None = None,
+    completed: set[str] | None = None,
 ) -> list[BatchItemResult]:
-    items = [
-        BatchItemResult(
-            job.name, status, published=False if isinstance(job, WorkflowJob) else None
+    items: list[BatchItemResult] = []
+    completed_names = completed if completed is not None else set()
+    for job in jobs:
+        blocked = tuple(name for name in job.depends_on if name not in completed_names)
+        items.append(
+            _blocked_item(job, blocked)
+            if status == "skipped" and blocked
+            else BatchItemResult(
+                job.name,
+                status,
+                published=False if isinstance(job, WorkflowJob) else None,
+                depends_on=job.depends_on,
+            )
         )
-        for job in jobs
-    ]
     for item in items:
         _notify(callback, item)
     return items
+
+
+def _blocked_item(job: BatchEntry, blocked: tuple[str, ...]) -> BatchItemResult:
+    return BatchItemResult(
+        job.name,
+        "skipped",
+        error="Prerequisite jobs did not complete: "
+        + ", ".join(redact_text(name) for name in blocked),
+        error_type="DependencyFailed",
+        published=False if isinstance(job, WorkflowJob) else None,
+        depends_on=job.depends_on,
+        blocked_by=blocked,
+    )
 
 
 def _notify(
@@ -381,8 +423,28 @@ def _validate_jobs(jobs: tuple[BatchEntry, ...]) -> None:
     if not all(isinstance(job, BatchJob | WorkflowJob) for job in jobs):
         raise TypeError("Batches require BatchJob or WorkflowJob values")
     names = [job.name for job in jobs]
-    if len(set(names)) != len(names):
+    all_names = set(names)
+    if len(all_names) != len(names):
         raise ValueError("Batch job names must be unique")
+    earlier: set[str] = set()
+    for job in jobs:
+        for dependency in job.depends_on:
+            if dependency not in all_names:
+                raise ValueError("Unknown batch dependency: " + dependency)
+            if dependency not in earlier:
+                raise ValueError("Batch dependencies must refer to earlier jobs")
+        earlier.add(job.name)
+
+
+def _validate_dependencies(name: str, dependencies: tuple[str, ...]) -> None:
+    if not isinstance(dependencies, tuple) or any(
+        not isinstance(value, str) or not value.strip() for value in dependencies
+    ):
+        raise ValueError("Batch dependencies must be a tuple of nonempty job names")
+    if len(set(dependencies)) != len(dependencies):
+        raise ValueError("Batch dependencies cannot repeat job names")
+    if name in dependencies:
+        raise ValueError("A batch job cannot depend on itself")
 
 
 def _optional_positive(name: str, value: float | None) -> None:

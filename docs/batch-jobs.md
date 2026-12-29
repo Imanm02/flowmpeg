@@ -357,6 +357,65 @@ current run.
 | A job exceeded its timeout | 7 |
 | The batch was cancelled or interrupted | 130 |
 
+## Keep failed prerequisites from producing stale deliveries
+
+Jobs can declare `depends_on` using exact earlier job names. Dependencies do
+not reorder the manifest: put prerequisites first. Unknown names, repeated
+names, self-dependencies, and forward references fail before any job starts.
+Cycles therefore cannot enter execution. Existing version-one manifests
+without this field keep their ordered behavior.
+
+The ready [conference review manifest](../examples/batches/conference-review.json)
+has this structure:
+
+```text
+Camera master ---> Upload copy
+              ---> Review excerpt
+Independent slides
+```
+
+Put `camera.mov` and `slides.mov` beside a copy of the manifest, then preview
+and run it:
+
+```console
+flowmpeg manifest conference-review.json --dry-run --json
+flowmpeg manifest conference-review.json --continue-on-error --json
+```
+
+| Job | Requires | If Camera master fails |
+|---|---|---|
+| Camera master | Nothing | Failed |
+| Upload copy | Camera master | Skipped, no size measurement or encode |
+| Review excerpt | Camera master | Skipped, no trim encode |
+| Independent slides | Nothing | Still runs with `--continue-on-error` |
+
+A skipped dependent reports `error_type: "DependencyFailed"` and a `blocked_by`
+list. A dependent of that skipped job points to its immediate prerequisite,
+so the result list preserves the causal chain. An old `camera-master.mp4`
+does not count as a successful prerequisite. The current run must complete
+the named producer. The batch still exits with the first real failure code.
+Without `--continue-on-error`, the first failure stops all remaining jobs,
+including independent ones.
+
+Python uses immutable dependency tuples:
+
+```python
+from flowmpeg import BatchJob, run_batch, shortcuts as ff
+
+jobs = (
+    BatchJob("Master", ff.transcode("camera.mov", "master.mp4")),
+    BatchJob("Poster", ff.thumbnail("master.mp4", "poster.jpg", at=15), depends_on=("Master",)),
+    BatchJob("Slides", ff.transcode("slides.mov", "slides-review.mp4")),
+)
+result = run_batch(jobs, continue_on_error=True)
+for item in result.items:
+    print(item.name, item.status, item.blocked_by)
+```
+
+`WorkflowJob` accepts the same field for HDR and size-checked stages. A
+dependency is an execution rule, not a filesystem access restriction. Paths
+still follow the manifest's existing relative-path rules.
+
 ## Build a batch in Python
 
 Named jobs can use any `Plan`, so one batch is not limited to the terminal

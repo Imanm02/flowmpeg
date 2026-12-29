@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Declare batch prerequisites and report skipped dependents without using stale files
 - Bound process lines and raw progress records before allocating retained logs
 - Share ordinary plan deadlines across audio probes and encoding
 - Tolerate invalid progress fields and propagate reader errors after child cleanup

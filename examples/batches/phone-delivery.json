@@ -8,6 +8,7 @@
     },
     {
       "name": "Size-checked upload",
+      "depends_on": ["SDR working copy"],
       "command": ["fit-size", "phone-sdr.mp4", "--target-mb", "24", "--max-height", "1080", "-o", "phone-upload.mp4"],
       "timeout": 1800
     }
