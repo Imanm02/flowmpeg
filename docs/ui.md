@@ -167,6 +167,14 @@ drive. Ordinary dotted and non-ASCII folder names remain valid.
 URLs can still be typed into input fields when the selected command accepts a
 network source. Flowmpeg passes that URL to FFmpeg only when the job runs.
 
+Non-ASCII filenames, such as `café.mov`, stay intact when the picker sends
+them to a command form. JSON responses may spell that name as
+`caf\u00e9.mov`; decoding the response restores the same name, not a renamed
+file. On POSIX, directories can also contain filename bytes that are not
+valid UTF-8. The listing retains those paths using escaped JSON strings
+instead of failing the whole request. Such names may not render as readable
+text in a browser. Browsing never renames them or changes their file bytes.
+
 ## Preview before running
 
 **Preview command** validates the form and returns the exact Flowmpeg command.

@@ -46,7 +46,7 @@ class ApiResponse:
 def json_response(data: Any, *, status: int = 200) -> ApiResponse:
     """Create a compact UTF-8 JSON response."""
 
-    body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    body = json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
     return ApiResponse(
         status=status,
         body=body,

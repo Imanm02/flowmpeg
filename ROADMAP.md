@@ -314,7 +314,7 @@ Useful next work, separate from those bugs:
   losing colons, apostrophes, backslashes, or edge whitespace.
 - [x] Reject Windows drive-qualified UI folder names before filesystem access.
 - [x] Bound JSON nesting and return validation errors for deep UI requests.
-- [ ] Keep UI JSON responses valid for escaped Unicode and POSIX filenames
+- [x] Keep UI JSON responses valid for escaped Unicode and POSIX filenames
   containing undecodable bytes.
 - [ ] Check cancellation before adaptive-stream audio probing and share the
   workflow timeout between that probe and encoding.

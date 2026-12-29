@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Return valid UI JSON for Unicode names and undecodable POSIX filename bytes
 - Reject deeply nested UI requests with a validation response before decoding
 - Keep new UI folders inside the displayed parent across Windows drive forms
 - Preserve display aspect ratios in fitted, cropped, and blurred canvas outputs
