@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -24,6 +25,8 @@ class ProgressParser:
     """Collect protocol lines until FFmpeg completes a record."""
 
     def __init__(self, expected_duration: float | None = None) -> None:
+        if expected_duration is not None and not _valid_duration(expected_duration):
+            raise ValueError("Expected duration must be positive and finite")
         self._expected_duration = expected_duration
         self._values: dict[str, str] = {}
 
@@ -34,12 +37,16 @@ class ProgressParser:
         if not text or "=" not in text:
             return None
         key, value = text.split("=", 1)
+        if not key:
+            return None
         self._values[key] = value
         if key != "progress":
             return None
 
         values = self._values
         self._values = {}
+        if value not in {"continue", "end"}:
+            return None
         return _build_progress(values, self._expected_duration)
 
 
@@ -73,21 +80,37 @@ def _build_progress(
 def _output_time(values: dict[str, str]) -> timedelta | None:
     microseconds = _integer(values.get("out_time_us"))
     if microseconds is not None:
-        return timedelta(microseconds=microseconds)
+        try:
+            return timedelta(microseconds=microseconds)
+        except OverflowError:
+            pass
 
     text = values.get("out_time")
     if text is None:
         return None
-    pieces = text.split(":")
+    negative = text.startswith("-")
+    pieces = text.removeprefix("-").split(":")
     if len(pieces) != 3:
         return None
     try:
         hours = int(pieces[0])
         minutes = int(pieces[1])
         seconds = float(pieces[2])
-    except ValueError:
+        if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+            return None
+        duration = timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        return -duration if negative else duration
+    except (ValueError, OverflowError):
         return None
-    return timedelta(hours=hours, minutes=minutes, seconds=seconds)
+
+
+def _valid_duration(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
 
 def _integer(value: str | None) -> int | None:
@@ -103,9 +126,10 @@ def _number(value: str | None) -> float | None:
     if value is None or value == "N/A":
         return None
     try:
-        return float(value)
+        number = float(value)
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def _speed(value: str | None) -> float | None:

@@ -61,9 +61,38 @@ from command displays and captured errors.
 ## Process runner
 
 The synchronous runner reserves stdout for `-progress pipe:1` and drains stderr
-on another thread. Completed progress records are delivered on the caller's
-thread. Stderr storage is bounded, timeout cleanup first terminates the child,
-and a later kill is used when the grace period expires.
+on another thread. A separate callback thread delivers progress. Pending
+events coalesce to the latest record when a callback is slow; callbacks must
+not assume they run on a GUI's main thread. Callback exceptions reach the
+caller after process cleanup. Stderr storage is bounded, timeout cleanup first
+terminates the child, and a later kill is used when the grace period expires.
+
+Both readers must finish before success is reported. An unexpected progress
+parser or stream-read error stops and reaps the running child, closes pipes,
+and propagates the original error. A failure after the child exits also
+prevents a successful result.
+
+Malformed numeric protocol fields are different from reader failures. They
+become `None` in the typed report while their text stays in `raw`. An invalid
+record state is discarded, and the next valid record can still be reported.
+For example, a custom monitor can handle unavailable speed without inventing
+a zero value:
+
+```python
+from flowmpeg.progress import ProgressParser
+
+parser = ProgressParser(expected_duration=120)
+parser.feed_line("out_time_us=30000000")
+parser.feed_line("speed=N/A")
+reading = parser.feed_line("progress=continue")
+if reading is not None:
+    print(reading.percent, reading.speed)
+```
+
+The output is `25.0 None`. Nonfinite rates and timestamps outside Python's
+duration range do not crash the reader. A usable `out_time` clock can supply
+the time when `out_time_us` is invalid. Direct parser duration estimates must
+be positive and finite, matching the runner's control validation.
 
 Raw media pipes are outside this runner's first contract. They need a separate
 transport design so progress, logs, and media bytes cannot collide.

@@ -121,6 +121,7 @@ def run(
     assert process.stdout is not None
     assert process.stderr is not None
     progress_events: queue.Queue[Progress] = queue.Queue(maxsize=1)
+    reader_failures: queue.Queue[BaseException] = queue.Queue(maxsize=1)
     parser = ProgressParser(expected_duration)
     stderr_tail = _TextTail(stderr_limit)
     callback_events: queue.Queue[Progress] | None = None
@@ -143,13 +144,13 @@ def run(
         )
     progress_thread = threading.Thread(
         target=_read_progress,
-        args=(process.stdout, parser, progress_events),
+        args=(process.stdout, parser, progress_events, reader_failures),
         name="flowmpeg-progress",
         daemon=True,
     )
     stderr_thread = threading.Thread(
         target=_read_stderr,
-        args=(process.stderr, stderr_tail),
+        args=(process.stderr, stderr_tail, reader_failures),
         name="flowmpeg-stderr",
         daemon=True,
     )
@@ -167,9 +168,14 @@ def run(
         progress_started = True
         stderr_thread.start()
         stderr_started = True
-        while process.poll() is None or progress_thread.is_alive():
+        while (
+            process.poll() is None
+            or progress_thread.is_alive()
+            or stderr_thread.is_alive()
+        ):
             _raise_cancelled(cancelled)
-            _raise_callback_failure(callback_failures)
+            _raise_worker_failure(reader_failures)
+            _raise_worker_failure(callback_failures)
             _raise_timeout(timeout, started)
             try:
                 event = progress_events.get(timeout=0.05)
@@ -179,6 +185,7 @@ def run(
             if callback_events is not None:
                 _put_latest(callback_events, event)
 
+        _raise_worker_failure(reader_failures)
         remaining = _take_latest_progress(progress_events)
         if remaining is not None:
             last_progress = remaining
@@ -187,10 +194,10 @@ def run(
         callback_stop.set()
         while callback_thread is not None and callback_thread.is_alive():
             _raise_cancelled(cancelled)
-            _raise_callback_failure(callback_failures)
+            _raise_worker_failure(callback_failures)
             _raise_timeout(timeout, started)
             callback_thread.join(timeout=0.05)
-        _raise_callback_failure(callback_failures)
+        _raise_worker_failure(callback_failures)
     except BaseException:
         if not stop_process_tree(process, termination_grace):
             _warn_unconfirmed_cleanup()
@@ -231,11 +238,15 @@ def _read_progress(
     stream: TextIO,
     parser: ProgressParser,
     events: queue.Queue[Progress],
+    failures: queue.Queue[BaseException],
 ) -> None:
-    for line in stream:
-        event = parser.feed_line(line)
-        if event is not None:
-            _put_latest(events, event)
+    try:
+        for line in stream:
+            event = parser.feed_line(line)
+            if event is not None:
+                _put_latest(events, event)
+    except BaseException as error:
+        _put_latest(failures, error)
 
 
 def _dispatch_progress(
@@ -283,7 +294,7 @@ def _take_latest_progress(events: queue.Queue[Progress]) -> Progress | None:
             return latest
 
 
-def _raise_callback_failure(
+def _raise_worker_failure(
     failures: queue.Queue[BaseException] | None,
 ) -> None:
     if failures is None:
@@ -324,9 +335,18 @@ def _is_finite_number(value: object) -> bool:
         return False
 
 
-def _read_stderr(stream: TextIO, tail: _TextTail) -> None:
-    for line in stream:
-        tail.append(redact_text(line))
+def _read_stderr(
+    stream: TextIO,
+    tail: _TextTail,
+    failures: queue.Queue[BaseException] | None = None,
+) -> None:
+    try:
+        for line in stream:
+            tail.append(redact_text(line))
+    except BaseException as error:
+        if failures is None:
+            raise
+        _put_latest(failures, error)
 
 
 def _warn_unconfirmed_cleanup() -> None:

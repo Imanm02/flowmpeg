@@ -320,7 +320,7 @@ Useful next work, separate from those bugs:
   workflow timeout between that probe and encoding.
 - [x] Reject integer controls that overflow floating-point runner operations
   and cleanup waits beyond the platform limit before starting a subprocess.
-- [ ] Tolerate malformed progress fields and propagate reader errors instead
+- [x] Tolerate malformed progress fields and propagate reader errors instead
   of reporting success after a progress thread has failed.
 
 ### Useful next work
@@ -335,6 +335,8 @@ Useful next work, separate from those bugs:
   its first-pass measurements and per-stage failure results.
 - [ ] Share one deadline across automatic-audio probes and encoding in
   ordinary plans, as measured workflows now do.
+- [ ] Bound runner protocol line reads and per-record raw fields. Queue and
+  retained-log limits do not cap a line iterator's temporary allocation.
 
 ## Release gates
 

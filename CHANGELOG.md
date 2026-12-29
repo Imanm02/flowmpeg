@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tolerate invalid progress fields and propagate reader errors after child cleanup
 - Share streaming workflow deadlines across probing, encoding, and publication
 - Return valid UI JSON for Unicode names and undecodable POSIX filename bytes
 - Reject deeply nested UI requests with a validation response before decoding
