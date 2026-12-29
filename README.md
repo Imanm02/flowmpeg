@@ -35,6 +35,12 @@ This installs the [0.2.0a3 alpha snapshot](https://github.com/Imanm02/flowmpeg/r
 without requiring Git. For the current development checkout, use
 `python -m pip install "git+https://github.com/Imanm02/flowmpeg.git"`.
 
+The later [review fixes](ROADMAP.md#post-alpha-020a3-review), including canvas
+display geometry and literal filter quoting, are on `main` under
+[Unreleased](CHANGELOG.md#unreleased). They are not in the earlier alpha wheel
+above. Use the development checkout for those changes; restart a running UI
+after updating its source.
+
 `flowmpeg setup` checks the tools without changing the machine. If either tool
 is missing, it prints an exact package manager command when a supported manager
 is available. Installation is opt-in with `flowmpeg setup --install` and

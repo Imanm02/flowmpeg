@@ -323,6 +323,37 @@ Useful next work, separate from those bugs:
 - [x] Tolerate malformed progress fields and propagate reader errors instead
   of reporting success after a progress thread has failed.
 
+### Verification
+
+The [review CI run](https://github.com/Imanm02/flowmpeg/actions/runs/52525339147)
+passed all 12 jobs on code snapshot
+`a7a7e257f1b89d5ea53f5fb415c18e209dfc2068`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,062 passed, three platform-related skips, 90.60 percent coverage |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 116 integration cases with two optional-capability skips |
+
+The source profiles omit libvmaf and libsvtav1. The local full suite exercised
+those capabilities. Its three skips were two Windows symlink-permission cases
+and a POSIX-only native filename test. The native filename fixture also skips
+when a filesystem rejects invalid encoded names; JSON path preservation is
+tested separately on every platform.
+
+Typing passed with the locked mypy version. Local Windows application control
+blocked its compiled extension, so an isolated source build ran the check;
+no security policy changed. Formatting, content scans, generated references,
+and the lockfile check passed.
+
+Ready examples cover [crop sampling after opening titles](docs/analysis.md#scan-another-crop-range),
+[tape display geometry](docs/shortcuts.md#fit-a-tape-capture-with-non-square-pixels),
+[literal review labels and subtitle paths](docs/graph-lab.md#put-a-literal-review-label-on-a-clip),
+and [cancellable adaptive deliveries](docs/streaming.md#bound-an-adaptive-delivery-job).
+These fixes are development changes on `main`, not a replacement of the
+published 0.2.0a3 wheel or source archive. Earlier release assets are unchanged.
+
 ### Useful next work
 
 - [ ] Add explicit saved-manifest dependencies so a failed prerequisite can
