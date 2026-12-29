@@ -18,6 +18,7 @@ const state = {
   fileBrowser: null,
   lastDirectory: null,
   presets: [],
+  submission: null,
 };
 
 const elements = {
@@ -42,6 +43,7 @@ const elements = {
   advancedSection: document.querySelector("#advanced-section"),
   previewButton: document.querySelector("#preview-button"),
   runButton: document.querySelector("#run-button"),
+  cancelSubmission: document.querySelector("#cancel-submission"),
   copyCommand: document.querySelector("#copy-command"),
   formErrors: document.querySelector("#form-errors"),
   themeSelect: document.querySelector("#theme-select"),
@@ -157,7 +159,7 @@ function selectCommand(command) {
   }
   renderExamples(command);
   updateFavoriteButton();
-  elements.runButton.disabled = command.name === "ui";
+  elements.runButton.disabled = command.name === "ui" || Boolean(state.submission);
   elements.runButton.title =
     command.name === "ui"
       ? "The interface is already running"
@@ -842,7 +844,7 @@ elements.form.addEventListener("submit", (event) => {
 });
 
 async function startJob() {
-  if (!state.selectedCommand || elements.runButton.disabled) {
+  if (!state.selectedCommand || elements.runButton.disabled || state.submission) {
     return;
   }
   const values = collectValues();
@@ -850,6 +852,11 @@ async function startJob() {
     return;
   }
   clearFormErrors();
+  const submission = {cancelRequested: false};
+  state.submission = submission;
+  elements.cancelSubmission.hidden = false;
+  elements.cancelSubmission.disabled = false;
+  elements.cancelSubmission.textContent = "Cancel submission";
   elements.runButton.disabled = true;
   elements.runButton.textContent = "Starting...";
   try {
@@ -862,8 +869,12 @@ async function startJob() {
     });
     state.jobs.set(job.id, job);
     renderJobs();
+    if (submission.cancelRequested) {
+      await cancelJob(job.id, elements.cancelSubmission);
+    } else {
+      showToast("Local job started.");
+    }
     scheduleJobPoll();
-    showToast("Local job started.");
   } catch (error) {
     if (error.data?.issues) {
       showFormIssues(error.data.issues);
@@ -871,10 +882,21 @@ async function startJob() {
       showFormIssues([{message: error.message, field: null}]);
     }
   } finally {
+    state.submission = null;
+    elements.cancelSubmission.hidden = true;
     elements.runButton.disabled = state.selectedCommand?.name === "ui";
     elements.runButton.textContent = "Run locally";
   }
 }
+
+elements.cancelSubmission.addEventListener("click", () => {
+  if (!state.submission) {
+    return;
+  }
+  state.submission.cancelRequested = true;
+  elements.cancelSubmission.disabled = true;
+  elements.cancelSubmission.textContent = "Cancelling...";
+});
 
 function confirmSensitiveJob(command, values) {
   if (command === "setup" && values.install) {

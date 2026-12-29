@@ -18,6 +18,13 @@ def test_ui_assets_load_from_the_installed_package() -> None:
     assert style is not None and style.content_type.startswith("text/css")
 
 
+def test_ui_exposes_pending_submission_cancellation() -> None:
+    assert 'id="cancel-submission"' in asset_text("index.html")
+    script = asset_text("app.js")
+    assert "submission.cancelRequested" in script
+    assert "await cancelJob(job.id, elements.cancelSubmission)" in script
+
+
 def test_ui_asset_loader_rejects_unknown_paths() -> None:
     assert load_asset("../pyproject.toml") is None
     assert load_asset("missing.js") is None

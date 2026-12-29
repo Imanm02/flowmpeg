@@ -38,7 +38,7 @@ Tests that start FFmpeg use the `integration` marker:
 
 ```console
 python -m pytest -m integration
-python -m pytest -m "not integration"
+python -m pytest -m "not integration and not browser"
 ```
 
 ## Keep changes focused

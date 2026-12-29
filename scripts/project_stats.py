@@ -73,6 +73,15 @@ def render() -> str:
     """Render the current statistics as Markdown."""
 
     tests, integration, ui_tests = _test_counts()
+    browser_file = ROOT / "tests" / "test_ui_browser.py"
+    browser_tests = (
+        sum(
+            isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+            for node in ast.walk(ast.parse(browser_file.read_text(encoding="utf-8")))
+        )
+        if browser_file.exists()
+        else 0
+    )
     docs, documented_commands = _documentation_counts()
     completed, open_items = _roadmap_counts()
     aliases = sum(len(spec.aliases) for spec in COMMAND_CATALOG)
@@ -123,6 +132,7 @@ def render() -> str:
         f"| Doctor feature groups | {len(_FEATURE_REQUIREMENTS)} | Doctor requirements |",
         f"| Test function definitions | {tests} | `tests/test_*.py` |",
         f"| UI test function definitions | {ui_tests} | `tests/test_ui_*.py` |",
+        f"| Real-browser test function definitions | {browser_tests} | `tests/test_ui_browser.py` |",
         f"| FFmpeg integration tests | {integration} | Pytest markers |",
         f"| Documentation pages | {docs} | `docs/*.md` |",
         f"| Documented command lines | {documented_commands} | Markdown code lines |",

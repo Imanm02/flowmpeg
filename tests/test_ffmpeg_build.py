@@ -23,7 +23,18 @@ def test_ffmpeg_matrix_versions_match_reviewed_source_pins() -> None:
     row = next(line for line in workflow.splitlines() if "ffmpeg: [" in line)
     assert set(re.findall(r"'([0-9]+\.[0-9]+\.[0-9]+)'", row)) == set(pins)
     assert all(re.fullmatch(r"[0-9a-f]{64}", value) for value in pins.values())
-    assert workflow.count("if: github.event.repository.private == false") == 3
+    jobs = re.split(
+        r"^  [a-z][a-z-]*:\n", workflow.split("\njobs:\n", 1)[1], flags=re.MULTILINE
+    )[1:]
+    assert jobs
+    assert all(
+        re.search(
+            r"^    if: github\.event\.repository\.private == false$",
+            job,
+            re.MULTILINE,
+        )
+        for job in jobs
+    )
     assert "upload-artifact" not in workflow and "actions/cache" not in workflow
 
 

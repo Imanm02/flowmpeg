@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Exercise keyboard, preset, folder, and submission flows in a real browser
+- Keep submission cancellation active across command changes and pending responses
+- Choose high automatic UI ports to avoid browser-blocked low port ranges
 - Save two-pass loudness jobs with first-pass data and stage-specific failures
 - Stage loudness outputs and share time limits across both passes
 - Declare batch prerequisites and report skipped dependents without using stale files

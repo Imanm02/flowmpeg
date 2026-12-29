@@ -359,7 +359,7 @@ published 0.2.0a3 wheel or source archive. Earlier release assets are unchanged.
 - [x] Add explicit saved-manifest dependencies so a failed prerequisite can
   skip dependent jobs with a causal report rather than a missing-file error.
   Keep independent jobs eligible for `--continue-on-error`.
-- [ ] Add automated real-browser interaction coverage for keyboard-only form
+- [x] Add automated real-browser interaction coverage for keyboard-only form
   editing, preset import, folder creation, and cancellation during submission.
   Keep this separate from the existing HTTP and asset tests.
 - [x] Extend saved measured batches to two-pass loudness normalization, with

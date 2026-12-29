@@ -212,6 +212,13 @@ Select **Cancel job** to stop a queued job or the running process tree. The
 latest command output is kept in the job card. Output storage is bounded so a
 long FFmpeg log cannot grow the browser session without limit.
 
+If the form still says **Starting...**, use **Cancel submission**. Flowmpeg
+keeps the request open so it can receive the job identifier and send the
+cancellation to that exact job. It does not abandon an accepted job by merely
+aborting the browser request. Changing commands during this wait cannot start
+a second submission. Cancellation takes effect once the server's response
+arrives; work that has already finished cannot be undone.
+
 Cancellation also covers process startup. If the child handle becomes
 available after cancellation was requested, that child is stopped and reaped
 before the job finishes. A pipe-read failure also cleans up a running child;
@@ -344,7 +351,8 @@ a server exception, and invalid job submissions do not queue a process.
 The UI is intended for the computer that started it.
 
 - The server accepts only `127.0.0.1`, `localhost`, or `::1`.
-- Port `0`, the default, asks the operating system for a free local port.
+- Port `0`, the default, selects a free high loopback port. This avoids common
+  browser-blocked low ports, including systems whose ephemeral ranges contain them.
 - Each launch creates a random request token.
 - State-changing API calls require that token.
 - Command execution uses `shell=False` and a tuple of arguments.
@@ -354,6 +362,47 @@ The UI is intended for the computer that started it.
 
 Flowmpeg does not expose an option to bind this UI to a LAN address. For work
 on another computer, install and start Flowmpeg on that computer.
+
+## Reproduce the browser interaction checks
+
+The optional suite runs Chromium against a real loopback server and the
+packaged HTML/JavaScript. It uses temporary browser profiles, local fixture
+files, and a controlled job runner. It does not access your regular browser
+profile, install media tools, or encode personal files. FFmpeg media tests
+remain a separate suite.
+
+Install the extra and test browser in a development environment:
+
+```console
+python -m pip install -e ".[dev,browser]"
+python -m playwright install --only-shell chromium
+```
+
+Enable the tests explicitly in PowerShell:
+
+```powershell
+$env:FLOWMPEG_BROWSER_TESTS = "1"
+python -m pytest -m browser tests/test_ui_browser.py
+```
+
+Or in Bash:
+
+```bash
+FLOWMPEG_BROWSER_TESTS=1 python -m pytest -m browser tests/test_ui_browser.py
+```
+
+The checks cover keyboard-only form editing and preview, one-key submission,
+preset file import/export/reload, invalid preset feedback, folder creation
+and drive-qualified-name rejection, delayed-response cancellation after a
+command switch, and recovery from a rejected submission. Browser checks fail
+if explicitly enabled but the browser or dependency is missing; they are not
+silently replaced by asset-text checks.
+
+CI runs them in a separate public-repository-only job on a standard runner.
+There is no hosted browser service, recording upload, or new artifact store.
+The Python package still has no required runtime dependencies. Maintainers
+can select an installed Playwright-supported browser channel through
+`FLOWMPEG_BROWSER_CHANNEL`; the default is the installed Chromium test build.
 
 ## Troubleshooting
 

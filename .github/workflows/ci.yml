@@ -30,7 +30,7 @@ jobs:
       - run: uv run --frozen python -m ruff format --check .
       - run: uv run --frozen python -m mypy src tests examples
       - run: >-
-          uv run --frozen python -m pytest -m "not integration"
+          uv run --frozen python -m pytest -m "not integration and not browser"
           --cov=flowmpeg --cov-report=term-missing --cov-fail-under=75
       - run: uv build --wheel --out-dir dist
       - run: python -m venv wheel-test
@@ -76,11 +76,30 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: uv sync --locked --extra dev
       - run: uv run --frozen flowmpeg --version
-      - run: uv run --frozen python -m pytest -m "not integration"
+      - run: uv run --frozen python -m pytest -m "not integration and not browser"
       - if: matrix.python-version == '3.14'
         run: uv build --wheel --out-dir dist
       - if: matrix.python-version == '3.14'
         run: python scripts/check_wheel.py
+
+  browser-tests:
+    name: Browser interactions
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FLOWMPEG_BROWSER_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --extra dev --extra browser
+      - run: sudo apt-get update
+      - run: sudo apt-get install --yes libatomic1
+      - run: uv run --frozen python -m playwright install --with-deps --only-shell chromium
+      - run: uv run --frozen python -m pytest -m browser tests/test_ui_browser.py
 
   integration-tests:
     name: FFmpeg ${{ matrix.ffmpeg }} integration

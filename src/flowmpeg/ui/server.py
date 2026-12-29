@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import errno
 import re
+import secrets
 import socket
 import threading
 from contextlib import suppress
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import cast
 from urllib.parse import urlsplit
@@ -199,7 +202,17 @@ def create_server(address: UiAddress, application: UiApplication) -> UiHttpServe
     """Bind a local UI server without starting its request loop."""
 
     server_type = UiHttpServerV6 if address.host == "::1" else UiHttpServer
-    return server_type(address, application)
+    if address.port:
+        return server_type(address, application)
+    # Some system ephemeral ranges include ports that browsers refuse to open.
+    for _ in range(32):
+        candidate = replace(address, port=16_384 + secrets.randbelow(49_152))
+        try:
+            return server_type(candidate, application)
+        except OSError as error:
+            if error.errno not in {errno.EADDRINUSE, errno.EACCES}:
+                raise
+    raise OSError(errno.EADDRINUSE, "No free high loopback port was found")
 
 
 def _loopback_authority(value: str, bound_port: int) -> tuple[str, int] | None:
