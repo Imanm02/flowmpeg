@@ -14,6 +14,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, cast
 
+from flowmpeg.compression import (
+    _check_cancelled,
+    _deadline,
+    _probe_limit,
+    _progress_duration,
+    _remaining,
+)
 from flowmpeg.errors import GraphError, OutputExistsError
 from flowmpeg.model import expr
 from flowmpeg.pathing import same_destination
@@ -200,13 +207,22 @@ class SegmentWorkflow:
     ) -> ArtifactSet:
         """Encode into a staged owned directory and publish it on success."""
 
+        deadline = _deadline(timeout)
+        expected_duration = _progress_duration(expected_duration)
+        _check_cancelled(cancelled)
         workflow = self
         if self.renditions and self.include_audio:
             info = probe(
-                _plan_source(self.source), ffprobe=ffprobe, timeout=probe_timeout
+                _plan_source(self.source),
+                ffprobe=ffprobe,
+                timeout=_probe_limit(deadline, probe_timeout),
             )
+            _check_cancelled(cancelled)
+            _remaining(deadline)
             if not info.audio_streams:
                 workflow = replace(self, include_audio=False)
+        _check_cancelled(cancelled)
+        _remaining(deadline)
         target = Path(self.destination).resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_owned = _existing_owned_kind(target)
@@ -228,14 +244,17 @@ class SegmentWorkflow:
         work_root.mkdir()
         published = False
         try:
+            _check_cancelled(cancelled)
             encoding = workflow.plan(work_root).run(
                 ffmpeg=ffmpeg,
                 cwd=work_root,
                 cancelled=cancelled,
                 on_progress=on_progress,
                 expected_duration=expected_duration,
-                timeout=timeout,
+                timeout=_remaining(deadline),
             )
+            _check_cancelled(cancelled)
+            _remaining(deadline)
             files = _artifact_files(work_root)
             manifest = work_root / self.manifest_name
             if not manifest.is_file():
@@ -255,6 +274,8 @@ class SegmentWorkflow:
                 files,
                 manifest=self.manifest_name,
             )
+            _check_cancelled(cancelled)
+            _remaining(deadline)
             if work_root != target:
                 _publish_replacement(work_root, target)
             published = True

@@ -393,7 +393,7 @@ def _remaining(deadline: float | None) -> float | None:
         return None
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise JobTimeoutError("Compression workflow timed out")
+        raise JobTimeoutError("Media workflow timed out")
     return remaining
 
 
@@ -418,4 +418,4 @@ def _progress_duration(
 
 def _check_cancelled(cancelled: Callable[[], bool] | None) -> None:
     if cancelled is not None and cancelled():
-        raise JobCancelledError("Compression workflow was cancelled")
+        raise JobCancelledError("Media workflow was cancelled")

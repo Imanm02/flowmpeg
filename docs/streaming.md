@@ -226,6 +226,44 @@ print(result.kind)
 embedded `RunResult` points at the final manifest instead of the temporary
 staging path.
 
+## Bound an adaptive delivery job
+
+For a lecture with HD and SD outputs, allow ten minutes for the workflow and
+at most five seconds for its audio inspection:
+
+```console
+flowmpeg hls lecture.mp4 --rendition hd:1280:720:2500 sd:640:360:800 --timeout 600 --probe-timeout 5 -o lecture-hls
+```
+
+The probe consumes part of the 600-second budget; it does not add another
+timeout period. If it takes three seconds, encoding gets roughly 597 seconds,
+less preparation time. Both HLS and DASH recheck the deadline before publishing
+the verified artifact set. Cancellation is checked before probing as well.
+An expired or cancelled staged replacement keeps the existing owned package.
+
+In a Python controller, share a cancellation token with the workflow:
+
+```python
+from flowmpeg import CancellationToken, JobCancelledError, VideoRendition, hls_package
+
+token = CancellationToken()
+workflow = hls_package(
+    "lecture.mp4",
+    "lecture-hls",
+    renditions=(VideoRendition("sd", 640, 360, 800),),
+)
+token.cancel()
+try:
+    workflow.run(cancelled=token.is_cancelled, timeout=600, probe_timeout=5)
+except JobCancelledError:
+    print("Cancelled before inspection or encoding")
+```
+
+This intentionally cancels before starting, so it does not inspect the input
+or create the destination. During a real encode, a controller thread can call
+`token.cancel()` when the user cancels. Cleanup can take time after a deadline;
+the timeout is not an output-duration limit.
+
 ## Current package boundary
 
 The workflows own files under one dedicated directory. They do not upload the

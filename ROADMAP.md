@@ -316,7 +316,7 @@ Useful next work, separate from those bugs:
 - [x] Bound JSON nesting and return validation errors for deep UI requests.
 - [x] Keep UI JSON responses valid for escaped Unicode and POSIX filenames
   containing undecodable bytes.
-- [ ] Check cancellation before adaptive-stream audio probing and share the
+- [x] Check cancellation before adaptive-stream audio probing and share the
   workflow timeout between that probe and encoding.
 - [x] Reject integer controls that overflow floating-point runner operations
   and cleanup waits beyond the platform limit before starting a subprocess.
