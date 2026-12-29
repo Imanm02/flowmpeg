@@ -661,6 +661,34 @@ ff.fit_canvas(
 Canvas dimensions must be positive even integers because the web preset uses
 the YUV 4:2:0 pixel format.
 
+### Fit a tape capture with non-square pixels
+
+Some tape captures store 720x576 pixels but display as 4:3 or 16:9. The sample
+aspect ratio (SAR) supplies the difference. Canvas operations scale the
+displayed shape, then use square output pixels. Merely changing the SAR tag
+would squeeze the image.
+
+```console
+flowmpeg probe tape.mkv --json
+flowmpeg fit tape.mkv --width 1280 --height 720 -o tape-review.mp4
+flowmpeg contact-sheet tape.mkv --cell-width 320 --cell-height 180 -o tape-sheet.jpg
+```
+
+For correctly tagged 720x576 inputs, a 1280x720 fitted review copy has:
+
+| Source SAR | Displayed shape | Picture inside output | Left and right borders |
+|---|---|---|---|
+| 16:15 | 4:3 | 960x720 | 160 px each |
+| 64:45 | 16:9 | 1280x720 | None |
+| 1:1 | 5:4 | 900x720 | 190 px each |
+
+The same display-aware scaling applies to normalized joins, contact sheets,
+still-image canvases, and social fit/crop/blur modes. Cropping fills the target
+by removing edges; fitting keeps the whole picture with borders. Scaling
+rounds dimensions to even pixels, and chroma alignment can move the center by
+one pixel. Missing or incorrect source aspect tags cannot reveal the intended
+shape; inspect the source before making an archive copy.
+
 ### Fit a silent source
 
 ```python

@@ -629,10 +629,10 @@ def test_fit_canvas_builds_scale_pad_and_square_pixels() -> None:
     )
 
     assert plan.filter_graph() == (
-        "[0:v:0]scale=w=1280:h=720:"
-        "force_original_aspect_ratio=decrease:force_divisible_by=2[v0];"
-        "[v0]pad=w=1280:h=720:x=(ow-iw)/2:y=(oh-ih)/2:color=black[v1];"
-        "[v1]setsar=1[v2]"
+        "[0:v:0]scale=w=max(2\\,trunc(min(1280\\,720*dar)/2)*2):"
+        "h=max(2\\,trunc(min(720\\,1280/dar)/2)*2)[v0];"
+        "[v0]setsar=1[v1];"
+        "[v1]pad=w=1280:h=720:x=(ow-iw)/2:y=(oh-ih)/2:color=black[v2]"
     )
 
 
@@ -762,7 +762,8 @@ def test_blurred_background_splits_video_once() -> None:
     graph = plan.filter_graph()
     assert graph is not None
     assert "split=outputs=2" in graph
-    assert "force_original_aspect_ratio=increase" in graph
+    assert "ceil(max(1280\\,720*dar)/2)*2" in graph
+    assert graph.count("setsar=1") == 2
     assert "gblur=sigma=20" in graph
     assert "overlay=x=(W-w)/2:y=(H-h)/2:shortest=1" in graph
 
@@ -900,7 +901,7 @@ def test_reframe_and_social_targets_build_expected_frames() -> None:
         fill="fit",
     )
 
-    assert "force_original_aspect_ratio=increase" in (reframed.filter_graph() or "")
+    assert "ceil(max(720\\,1280*dar)/2)*2" in (reframed.filter_graph() or "")
     assert "crop=w=720:h=1280" in (reframed.filter_graph() or "")
     assert "pad=w=1080:h=1080" in (square.filter_graph() or "")
 
@@ -1093,7 +1094,7 @@ def test_join_normalized_aligns_video_and_audio_formats() -> None:
     )
     graph = plan.filter_graph() or ""
 
-    assert graph.count("scale=w=1280:h=720") == 2
+    assert graph.count("scale=w=max(2\\,trunc(min(1280\\,720*dar)/2)*2)") == 2
     assert graph.count("pad=w=1280:h=720") == 2
     assert graph.count("fps=fps=24") == 2
     assert graph.count("aresample=44100") == 2

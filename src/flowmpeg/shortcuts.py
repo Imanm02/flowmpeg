@@ -457,11 +457,8 @@ def reframe(
     _even_positive_integer("width", width)
     _even_positive_integer("height", height)
     clip = _media_with_optional_audio(source, include_audio)
-    video = _require_video(clip).filter(
-        "scale",
-        w=width,
-        h=height,
-        force_original_aspect_ratio="increase",
+    video = _scale_display_video(
+        _require_video(clip), width=width, height=height, fill=True
     )
     video = crop_video(video, width=width, height=height).filter("setsar", 1)
     return _web_plan(Clip(video, clip.audio), to, (source,), preset, overwrite)
@@ -1826,21 +1823,12 @@ def blurred_background(
     _positive_number("blur", blur)
     clip = _media_with_optional_audio(source, include_audio)
     background_input, foreground_input = _require_video(clip).split()
-    background = background_input.filter(
-        "scale",
-        w=width,
-        h=height,
-        force_original_aspect_ratio="increase",
+    background = _scale_display_video(
+        background_input, width=width, height=height, fill=True
     )
     background = crop_video(background, width=width, height=height)
     background = background.filter("gblur", sigma=blur)
-    foreground = foreground_input.filter(
-        "scale",
-        w=width,
-        h=height,
-        force_original_aspect_ratio="decrease",
-        force_divisible_by=2,
-    )
+    foreground = _scale_display_video(foreground_input, width=width, height=height)
     video = overlay_video(
         background,
         foreground,
@@ -2576,6 +2564,24 @@ def tag_media(
     return _set_overwrite(plan, overwrite)
 
 
+def _scale_display_video(
+    video: VideoStream,
+    *,
+    width: int,
+    height: int,
+    fill: bool = False,
+) -> VideoStream:
+    """Scale displayed geometry into square, even-sized output pixels."""
+
+    bound, rounding = ("max", "ceil") if fill else ("min", "trunc")
+    scaled = video.filter(
+        "scale",
+        w=expr(f"max(2,{rounding}({bound}({width},{height}*dar)/2)*2)"),
+        h=expr(f"max(2,{rounding}({bound}({height},{width}/dar)/2)*2)"),
+    )
+    return scaled.filter("setsar", 1)
+
+
 def _fit_canvas_video(
     video: VideoStream,
     *,
@@ -2583,13 +2589,7 @@ def _fit_canvas_video(
     height: int,
     color: str,
 ) -> VideoStream:
-    fitted = video.filter(
-        "scale",
-        w=width,
-        h=height,
-        force_original_aspect_ratio="decrease",
-        force_divisible_by=2,
-    )
+    fitted = _scale_display_video(video, width=width, height=height)
     fitted = fitted.filter(
         "pad",
         w=width,
@@ -2598,7 +2598,7 @@ def _fit_canvas_video(
         y=expr("(oh-ih)/2"),
         color=color,
     )
-    return fitted.filter("setsar", 1)
+    return fitted
 
 
 def _single_image_plan(

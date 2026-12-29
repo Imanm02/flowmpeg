@@ -34,7 +34,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `grid` | none | media | video | `creator`, `silent-input` | `composition` | `encoder:libx264`, `filter:scale`, `filter:xstack`, `muxer:mp4` |
 | `fit-canvas` | `fit` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:pad`, `filter:scale`, `filter:setsar`, `muxer:mp4` |
 | `picture-in-picture` | `pip` | media | video | `creator`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:overlay`, `filter:scale`, `filter:setpts`, `muxer:mp4` |
-| `blurred-background` | `blur-bg` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:gblur`, `filter:overlay`, `filter:scale`, `filter:split`, `muxer:mp4` |
+| `blurred-background` | `blur-bg` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:gblur`, `filter:overlay`, `filter:scale`, `filter:setsar`, `filter:split`, `muxer:mp4` |
 | `still-image-video` | `still-video` | image and audio | video | `creator` | `web-video` | `encoder:aac`, `encoder:libx264`, `filter:pad`, `filter:scale`, `filter:setsar`, `muxer:mp4` |
 | `podcast-audiogram` | `audiogram` | image and audio | video | `creator` | `audiogram` | `encoder:aac`, `encoder:libx264`, `filter:asplit`, `filter:colorkey`, `filter:overlay`, `filter:pad`, `filter:scale`, `filter:setsar`, `filter:showwaves`, `muxer:mp4` |
 
@@ -59,7 +59,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `shrink-to-size` | `fit-size` | media | media | `creator` | `web-video` | `encoder:aac`, `encoder:libx264`, `filter:fps`, `filter:scale`, `muxer:mp4`, `muxer:null` |
 | `shrink-hdr` | `hdr` | media | media | `creator` | `size-video` | `encoder:aac`, `encoder:libx264`, `encoder:libx265`, `filter:format`, `filter:fps`, `filter:scale`, `filter:sidedata`, `filter:tonemap`, `filter:zscale`, `muxer:mp4` |
 | `reframe` | `fill-frame` | media | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:scale`, `filter:setsar`, `muxer:mp4` |
-| `social-video` | `social` | media | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:gblur`, `filter:overlay`, `filter:scale`, `filter:split`, `muxer:mp4` |
+| `social-video` | `social` | media | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:gblur`, `filter:overlay`, `filter:pad`, `filter:scale`, `filter:setsar`, `filter:split`, `muxer:mp4` |
 | `set-frame-rate` | `fps` | media | media | `creator`, `archive`, `silent-input` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:fps`, `muxer:mp4` |
 | `deinterlace` | none | media | media | `creator`, `archive`, `silent-input` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:bwdif`, `muxer:mp4` |
 | `flip-video` | `flip`, `mirror` | media | media | `creator`, `silent-input` | `video-effects` | `encoder:aac`, `encoder:libx264`, `filter:hflip`, `muxer:mp4` |

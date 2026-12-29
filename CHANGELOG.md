@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preserve display aspect ratios in fitted, cropped, and blurred canvas outputs
 - Reject overflowing runner numbers and unsupported cleanup waits before startup
 - Preserve punctuation and whitespace through both filter parsing layers
 - Restrict crop analysis and skipped warm-up frames to the requested time range

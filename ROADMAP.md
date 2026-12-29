@@ -308,8 +308,8 @@ Useful next work, separate from those bugs:
 
 - [x] Restrict crop detection to the requested input time window, including
   filter warm-up frames, instead of counting excluded opening frames.
-- [ ] Preserve non-square-pixel display geometry when fitting a canvas,
-  normalizing joined clips, or making contact sheets.
+- [x] Preserve non-square-pixel display geometry when fitting or filling a
+  canvas, normalizing joined clips, or making contact sheets.
 - [x] Escape literal filter values through both FFmpeg parser layers, without
   losing colons, apostrophes, backslashes, or edge whitespace.
 - [ ] Reject Windows drive-qualified UI folder names before filesystem access.

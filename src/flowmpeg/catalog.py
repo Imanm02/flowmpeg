@@ -976,7 +976,9 @@ _COMMAND_REQUIREMENTS = {
         "filter:crop",
         "filter:gblur",
         "filter:overlay",
+        "filter:pad",
         "filter:scale",
+        "filter:setsar",
         "filter:split",
     ),
     "set-frame-rate": _requirements(*_MP4, "filter:fps"),
@@ -1079,6 +1081,7 @@ _COMMAND_REQUIREMENTS = {
         "filter:gblur",
         "filter:overlay",
         "filter:scale",
+        "filter:setsar",
         "filter:split",
     ),
     "still-image-video": _requirements(
