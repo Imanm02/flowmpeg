@@ -7,6 +7,7 @@ import json
 import os
 import threading
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -137,6 +138,58 @@ def workbench(
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+@dataclass
+class DelayedPreviews:
+    page: Any
+    requests: list[tuple[Any, Any]]
+    delivered: set[int]
+
+    def wait_for(self, count: int) -> None:
+        self.page.wait_for_function(
+            "count => window.__flowmpegTestPreviewCount === count",
+            arg=count,
+            timeout=8_000,
+        )
+        assert len(self.requests) == count
+
+    def release(self, index: int) -> None:
+        route, response = self.requests[index]
+        with self.page.expect_response(
+            lambda received: received.request == route.request
+        ) as received:
+            route.fulfill(response=response)
+        received.value.finished()
+        response.dispose()
+        self.delivered.add(index)
+        self.page.evaluate("() => new Promise(requestAnimationFrame)")
+
+
+@pytest.fixture
+def delayed_previews(workbench: Workbench) -> Iterator[DelayedPreviews]:
+    page = workbench.page
+    pending = DelayedPreviews(page, [], set())
+
+    def hold(route: Any) -> None:
+        pending.requests.append((route, route.fetch(timeout=8_000)))
+        page.evaluate(
+            "count => { window.__flowmpegTestPreviewCount = count; }",
+            len(pending.requests),
+        )
+
+    page.evaluate("window.__flowmpegTestPreviewCount = 0")
+    page.route("**/api/preview", hold)
+    try:
+        yield pending
+    finally:
+        for index, (route, response) in enumerate(pending.requests):
+            if index not in pending.delivered:
+                with suppress(Exception):
+                    route.abort()
+                with suppress(Exception):
+                    response.dispose()
+        page.unroute("**/api/preview", hold)
 
 
 def _choose(page: Any, name: str) -> None:
@@ -390,6 +443,164 @@ def test_preset_keeps_explicit_zero_instead_of_a_nonzero_default(
     page.locator("#field-crf").fill("27")
     page.locator("#preset-select").select_option("lossless")
     _expect(page.locator("#field-crf")).to_have_value("0")
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("old_source", ["old.mov", "--bad-input"])
+def test_preview_response_is_discarded_after_form_edit(
+    workbench: Workbench, delayed_previews: DelayedPreviews, old_source: str
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill(old_source)
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(1)
+    page.locator("#field-source").fill("new.mov")
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    delayed_previews.release(0)
+    _expect(page.locator("#copy-command")).to_be_disabled()
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    _expect(page.locator("#form-errors")).to_be_hidden()
+    _expect(page.locator("#field-source")).not_to_have_attribute("aria-invalid", "true")
+    _expect(page.locator("#command-preview")).to_have_text(
+        "The form changed. Preview it again."
+    )
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("old_source", ["old.mov", "--bad-input"])
+@pytest.mark.parametrize("release_old_first", [False, True])
+def test_out_of_order_preview_responses_keep_the_latest_request(
+    workbench: Workbench,
+    delayed_previews: DelayedPreviews,
+    old_source: str,
+    release_old_first: bool,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill(old_source)
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(1)
+    page.locator("#field-source").fill("new.mov")
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(2)
+    if release_old_first:
+        delayed_previews.release(0)
+        _expect(page.locator("#preview-button")).to_be_disabled()
+        _expect(page.locator("#copy-command")).to_be_disabled()
+        _expect(page.locator("#command-preview")).to_have_text(
+            "Building command preview..."
+        )
+        _expect(page.locator("#form-errors")).to_be_hidden()
+        delayed_previews.release(1)
+    else:
+        delayed_previews.release(1)
+        _expect(page.locator("#command-preview")).to_contain_text("new.mov")
+        delayed_previews.release(0)
+    _expect(page.locator("#command-preview")).to_contain_text("new.mov")
+    _expect(page.locator("#command-preview")).not_to_contain_text("old.mov")
+    _expect(page.locator("#copy-command")).to_be_enabled()
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    _expect(page.locator("#form-errors")).to_be_hidden()
+    _expect(page.locator("#field-source")).not_to_have_attribute("aria-invalid", "true")
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("release_old_first", [False, True])
+def test_old_preview_success_cannot_hide_newer_validation_errors(
+    workbench: Workbench,
+    delayed_previews: DelayedPreviews,
+    release_old_first: bool,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill("old.mov")
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(1)
+    page.locator("#field-source").fill("--new-bad-input")
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(2)
+    if release_old_first:
+        delayed_previews.release(0)
+        _expect(page.locator("#preview-button")).to_be_disabled()
+        _expect(page.locator("#copy-command")).to_be_disabled()
+        _expect(page.locator("#command-preview")).to_have_text(
+            "Building command preview..."
+        )
+        delayed_previews.release(1)
+    else:
+        delayed_previews.release(1)
+        _expect(page.locator("#form-errors")).to_be_visible()
+        delayed_previews.release(0)
+    _expect(page.locator("#command-preview")).to_have_text(
+        "The command needs attention."
+    )
+    _expect(page.locator("#copy-command")).to_be_disabled()
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    _expect(page.locator("#form-errors")).to_be_visible()
+    _expect(page.locator("#field-source")).to_have_attribute("aria-invalid", "true")
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("old_source", ["old.mov", "--bad-input"])
+def test_preview_response_is_discarded_after_command_switch(
+    workbench: Workbench, delayed_previews: DelayedPreviews, old_source: str
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill(old_source)
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(1)
+    _choose(page, "probe")
+    page.locator("#field-source").fill("new.mov")
+    delayed_previews.release(0)
+    _expect(page.locator("#command-title")).to_have_text("Probe")
+    _expect(page.locator("#copy-command")).to_be_disabled()
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    _expect(page.locator("#form-errors")).to_be_hidden()
+    _expect(page.locator("#field-source")).not_to_have_attribute("aria-invalid", "true")
+    _expect(page.locator("#command-preview")).to_have_text(
+        "The form changed. Preview it again."
+    )
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("old_source", ["old.mov", "--bad-input"])
+def test_preview_response_is_discarded_after_preset_restore(
+    workbench: Workbench, delayed_previews: DelayedPreviews, old_source: str
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _import_presets(
+        page,
+        [
+            {
+                "id": "new",
+                "name": "New recording",
+                "command": "remove-audio",
+                "values": {"source": "preset.mov", "output": "muted.mp4"},
+            }
+        ],
+    )
+    _fill_media(workbench)
+    page.locator("#field-source").fill(old_source)
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(1)
+    page.locator("#preset-select").select_option("new")
+    delayed_previews.release(0)
+    _expect(page.locator("#field-source")).to_have_value("preset.mov")
+    _expect(page.locator("#copy-command")).to_be_disabled()
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    _expect(page.locator("#form-errors")).to_be_hidden()
+    _expect(page.locator("#field-source")).not_to_have_attribute("aria-invalid", "true")
+    page.locator("#preview-button").click()
+    delayed_previews.wait_for(2)
+    delayed_previews.release(1)
+    _expect(page.locator("#command-preview")).to_contain_text("preset.mov")
     assert not workbench.calls
 
 

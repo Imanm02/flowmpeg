@@ -10,6 +10,7 @@ const state = {
   selectedCommand: null,
   query: "",
   preview: null,
+  previewRequest: null,
   selectedExample: null,
   favorites: new Set(),
   jobs: new Map(),
@@ -137,7 +138,7 @@ function categoryButton(value, label, count) {
 
 function selectCommand(command) {
   state.selectedCommand = command;
-  state.preview = null;
+  invalidatePreview();
   elements.welcome.hidden = true;
   elements.commandPanel.hidden = false;
   elements.commandCategory.textContent = command.category;
@@ -803,11 +804,23 @@ function showFormIssues(issues) {
   elements.formErrors.hidden = false;
 }
 
+function invalidatePreview() {
+  state.previewRequest = null;
+  state.preview = null;
+  elements.copyCommand.disabled = true;
+  elements.previewButton.disabled = false;
+  clearFormErrors();
+}
+
 async function requestPreview() {
-  if (!state.selectedCommand) {
+  if (!state.selectedCommand || state.previewRequest) {
     return;
   }
+  const request = {};
+  state.previewRequest = request;
+  state.preview = null;
   clearFormErrors();
+  elements.copyCommand.disabled = true;
   elements.previewButton.disabled = true;
   elements.commandPreview.textContent = "Building command preview...";
   try {
@@ -818,10 +831,16 @@ async function requestPreview() {
         values: collectValues(),
       }),
     });
+    if (state.previewRequest !== request) {
+      return;
+    }
     state.preview = preview;
     elements.commandPreview.textContent = preview.display;
     elements.copyCommand.disabled = false;
   } catch (error) {
+    if (state.previewRequest !== request) {
+      return;
+    }
     state.preview = null;
     elements.copyCommand.disabled = true;
     elements.commandPreview.textContent = "The command needs attention.";
@@ -831,15 +850,17 @@ async function requestPreview() {
       showFormIssues([{message: error.message, field: null}]);
     }
   } finally {
-    elements.previewButton.disabled = false;
+    if (state.previewRequest === request) {
+      state.previewRequest = null;
+      elements.previewButton.disabled = false;
+    }
   }
 }
 
 elements.previewButton.addEventListener("click", requestPreview);
 elements.form.addEventListener("input", () => {
-  state.preview = null;
-  elements.copyCommand.disabled = true;
-  clearFormErrors();
+  invalidatePreview();
+  elements.commandPreview.textContent = "The form changed. Preview it again.";
 });
 elements.form.addEventListener("submit", (event) => {
   event.preventDefault();

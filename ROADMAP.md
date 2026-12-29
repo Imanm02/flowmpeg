@@ -413,7 +413,7 @@ release assets remain unchanged.
 - [x] Preserve display geometry and square pixels in mixed-source grids.
 - [x] Keep valid audiogram waveforms visible on small output canvases.
 - [x] Reset omitted optional fields when restoring a saved UI preset.
-- [ ] Reject stale preview responses after edits or command changes.
+- [x] Reject stale preview responses after edits or command changes.
 - [x] Preserve surrogateescaped filenames in saved UI job history.
 - [x] Observe cancellation while FFprobe is running, and report a spent
   shared deadline as a timeout rather than an unrelated probe failure.

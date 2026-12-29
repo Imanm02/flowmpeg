@@ -182,6 +182,18 @@ text in a browser. Browsing never renames them or changes their file bytes.
 It does not start a process. Validation messages appear beside the related
 field when possible.
 
+Editing a field, loading a preset, or switching commands invalidates the
+previous preview and disables **Copy command**. You can request a new preview
+immediately, even if the old request has not returned. A late result or error
+from that old form cannot replace the current result or mark its fields.
+
+For example, preview **Remove Audio** for `lecture-one.mov`, then change the
+input to `lecture-two.mov` while the preview is being built. The panel asks
+you to preview again. Only a valid preview for the current fields enables
+copying. If the newer form has an error, an older successful response cannot
+hide it. Obsolete preview requests may finish in the background; they are
+read-only and never queue a media job.
+
 The preview has several uses:
 
 - Confirm paths and option values.
@@ -433,7 +445,10 @@ FLOWMPEG_BROWSER_TESTS=1 python -m pytest -m browser tests/test_ui_browser.py
 The checks cover keyboard-only form editing and preview, one-key submission,
 preset file import/export/reload, invalid preset feedback, folder creation
 and drive-qualified-name rejection, delayed-response cancellation after a
-command switch, and recovery from a rejected submission. Browser checks fail
+command switch, and recovery from a rejected submission. They also exercise
+omitted and explicit preset values, stale preview successes and errors,
+out-of-order completion, and ownership of the newer request's buttons.
+Browser checks fail
 if explicitly enabled but the browser or dependency is missing; they are not
 silently replaced by asset-text checks.
 
