@@ -40,6 +40,32 @@ flowmpeg crop-report tape.mp4 --start 300 --duration 45 --timeout 120 --json
 also accept a `cancelled` callback, checked before startup and while reading.
 The bounded queue applies backpressure rather than dropping diagnostic events.
 
+Short flushed lines are delivered to the internal parser before FFmpeg exits;
+the reader does not wait for another 4,096 characters to arrive. A line split
+across reads, including a split UTF-8 character, is assembled before its
+callback. A final line without a newline is delivered once at EOF. Stdout and
+stderr are read separately, so their relative ordering is not guaranteed.
+Public scanning commands still return one complete report after a successful
+analysis, not a stream of partial JSON documents.
+
+For a lecture recording with blank pauses between slides:
+
+```console
+flowmpeg find-black lecture.mp4 --minimum-duration 2 --picture-ratio 0.99 --timeout 1800 --json
+```
+
+Output is a report, not an edited video. One item in its `intervals` list could
+be:
+
+```json
+{"start": 120.0, "end": 124.5, "duration": 4.5}
+```
+
+That item describes a 4.5-second candidate review range. An empty list means
+no interval met these thresholds, not that the recording passed a visual
+quality check. Dark scenes can also meet a black-picture threshold; inspect
+the candidates before cutting them out.
+
 ## Choose the report
 
 | Question | Command | Result |

@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 import subprocess
 import warnings
-from typing import cast
+from typing import NoReturn, cast
 
 import pytest
 
@@ -17,12 +17,15 @@ class _AnalysisProcess:
         self.stdout: None = None
 
         class Pipe(io.StringIO):
-            def read(self, size: int | None = -1) -> str:
-                if failure is not None:
-                    raise failure
-                return super().read(size)
+            def readline(self, size: int | None = -1) -> NoReturn:
+                assert failure is not None
+                raise failure
 
-        self.stderr: io.StringIO = Pipe("analysis output")
+        self.stderr = (
+            io.StringIO("analysis output")
+            if failure is None
+            else Pipe("analysis output")
+        )
         self.failure = failure
         self.returncode: int | None = None
         self.waited = False
@@ -147,7 +150,7 @@ def test_pipe_close_failure_cannot_replace_the_original_interrupt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class BadPipe:
-        def read(self, size: int) -> str:
+        def readline(self, size: int) -> str:
             del size
             raise failure
 

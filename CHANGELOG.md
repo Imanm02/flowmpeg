@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Parse short flushed analysis lines before the child exits
 - Keep audiogram waveforms inside compact output canvases
 - Cancel running probes and distinguish shared deadline expiry from probe limits
 - Restore omitted preset fields from defaults instead of retaining previous edits

@@ -417,7 +417,7 @@ release assets remain unchanged.
 - [ ] Preserve surrogateescaped filenames in saved UI job history.
 - [x] Observe cancellation while FFprobe is running, and report a spent
   shared deadline as a timeout rather than an unrelated probe failure.
-- [ ] Deliver flushed analysis lines before the subprocess exits.
+- [x] Deliver flushed analysis lines before the subprocess exits.
 - [ ] Define pixel-exact crop behavior for odd rectangles in subsampled
   media instead of silently rounding the requested geometry.
 

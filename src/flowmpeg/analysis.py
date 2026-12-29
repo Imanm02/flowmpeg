@@ -143,7 +143,7 @@ def run_text_analysis(
 
     def read(name: str, stream: TextIO) -> None:
         try:
-            while chunk := stream.read(4096):
+            while chunk := stream.readline(4096):
                 put(name, chunk)
         except BaseException as error:
             put(name, error)
