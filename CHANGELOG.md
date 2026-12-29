@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preserve native filename bytes in bounded UI history without invalid UTF-8
 - Parse short flushed analysis lines before the child exits
 - Keep audiogram waveforms inside compact output canvases
 - Cancel running probes and distinguish shared deadline expiry from probe limits

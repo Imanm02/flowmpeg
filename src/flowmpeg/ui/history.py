@@ -124,7 +124,7 @@ class JobHistory:
                     "schema_version": 1,
                     "jobs": values,
                 },
-                ensure_ascii=False,
+                ensure_ascii=True,
                 allow_nan=False,
             ).encode("utf-8")
             if len(raw) <= MAX_HISTORY_BYTES:
@@ -146,9 +146,15 @@ class JobHistory:
 
 
 def _text(value: object, limit: int) -> str:
+    """Keep a bounded UTF-8 tail without losing whole filename surrogates."""
+
     if not isinstance(value, str):
         raise ValueError("History text fields must be strings")
-    return redact_text(value).encode("utf-8")[-limit:].decode("utf-8", errors="ignore")
+    data = redact_text(value).encode("utf-8", errors="surrogatepass")
+    start = max(0, len(data) - limit)
+    while start < len(data) and data[start] & 0xC0 == 0x80:
+        start += 1
+    return data[start:].decode("utf-8", errors="surrogatepass")
 
 
 def _record(value: object) -> dict[str, object]:

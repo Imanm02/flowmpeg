@@ -242,12 +242,26 @@ important command or log before it ages out; output media files are unaffected.
 
 ### Local history
 
-Terminal launches save job history by default. The newest 100 public snapshots
+Terminal launches save job history by default. Up to the newest 100 public snapshots
 are retained in a JSON file, capped at 4 MiB. Stored command text is limited to
 4,000 UTF-8 bytes and each saved log tail to 16,000 bytes. Credentials covered
 by the existing URL and header rules are redacted before truncation. Local
 filenames and arbitrary private text in a media tag are not automatically
 anonymized. Do not put secrets in filenames.
+
+History also supports POSIX filenames containing bytes that are not valid
+UTF-8. These names are preserved through escaped JSON instead of disabling
+history after a successful job. Python represents those bytes with surrogate
+code points; each counts as three bytes in the text budget. Truncation keeps
+whole code points, but an overlong command or log still retains only its tail.
+The JSON file's 4 MiB bound is separate. Escaping non-ASCII text can make fewer
+old records fit, so the oldest whole records are dropped until it fits.
+
+For example, a Linux capture named with a raw `0xff` filename byte is saved
+using a JSON escape such as `\udcff`. Reloading keeps that filename value, not
+a replacement question mark. This is a storage rule, not a rename operation.
+Existing version-one history with literal Unicode remains readable. Restored
+records remain display-only and never start a job by themselves.
 
 Locations are `%LOCALAPPDATA%/Flowmpeg/ui-history.json` on Windows,
 `~/Library/Application Support/Flowmpeg/ui-history.json` on macOS, and
