@@ -362,7 +362,7 @@ published 0.2.0a3 wheel or source archive. Earlier release assets are unchanged.
 - [ ] Add automated real-browser interaction coverage for keyboard-only form
   editing, preset import, folder creation, and cancellation during submission.
   Keep this separate from the existing HTTP and asset tests.
-- [ ] Extend saved measured batches to two-pass loudness normalization, with
+- [x] Extend saved measured batches to two-pass loudness normalization, with
   its first-pass measurements and per-stage failure results.
 - [x] Share one deadline across automatic-audio probes and encoding in
   ordinary plans, as measured workflows now do.

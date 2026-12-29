@@ -114,11 +114,13 @@ def test_workflow_checks_existing_output_before_measurement(
 
 
 def test_workflow_runs_measurement_then_encoding(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    workflow = normalize_loudness_two_pass("voice.wav", "exact.wav")
+    target = tmp_path / "exact.wav"
+    workflow = normalize_loudness_two_pass("voice.wav", target)
     measurement = _measurement()
-    encoded = RunResult(0, 1.25, "", None, ("exact.wav",))
+    encoded = RunResult(0, 1.25, "", None, (str(target),))
     calls: list[str] = []
 
     def measure(*args: object, **kwargs: object) -> LoudnessMeasurement:
@@ -127,6 +129,7 @@ def test_workflow_runs_measurement_then_encoding(
 
     def run(self: Plan, **kwargs: object) -> RunResult:
         calls.append("encode")
+        Path(self.outputs[0].destination).write_bytes(b"audio")
         return encoded
 
     monkeypatch.setattr("flowmpeg.workflows.measure_loudness", measure)
@@ -134,7 +137,7 @@ def test_workflow_runs_measurement_then_encoding(
 
     result = workflow.run(measurement_timeout=10, timeout=20)
 
-    assert result == LoudnessWorkflowResult(measurement, encoded)
+    assert result == LoudnessWorkflowResult(measurement, encoded, 5)
     assert calls == ["measure", "encode"]
 
 

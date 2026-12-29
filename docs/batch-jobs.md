@@ -412,9 +412,83 @@ for item in result.items:
     print(item.name, item.status, item.blocked_by)
 ```
 
-`WorkflowJob` accepts the same field for HDR and size-checked stages. A
+`WorkflowJob` accepts the same field for HDR, size-checked, and loudness stages. A
 dependency is an execution rule, not a filesystem access restriction. Paths
 still follow the manifest's existing relative-path rules.
+
+## Save measured podcast deliveries
+
+Copy the ready [podcast delivery manifest](../examples/batches/podcast-delivery.json)
+beside `interview.wav` and `intro.wav`:
+
+```console
+flowmpeg manifest podcast-delivery.json --dry-run --json
+flowmpeg manifest podcast-delivery.json --continue-on-error --json
+```
+
+The interview is measured and normalized to the chosen minus 18 LUFS target,
+then encoded as WAV. A dependent job converts that completed WAV to a lossless
+FLAC archive. The intro is independent, so it can still run if the interview
+fails. This is a starting delivery choice, not a rule for every podcast host.
+
+Put `measurement_timeout` on the job, outside its command list. It caps the
+analysis pass within that job's shared `timeout` budget. Both passes run;
+`--analyze-only` is not accepted inside a saved workflow job. Dry runs do not
+measure input and cannot invent the measured second-pass command.
+
+Results retain first-pass values in `loudness`, the actual published byte
+count in `actual_bytes`, and one of these `failed_stage` values on failure:
+
+| Stage | Meaning |
+|---|---|
+| preflight | Destination and workflow checks |
+| measurement | First-pass analysis, including a deadline reached there |
+| encoding | Building and running the measured second pass |
+| publication | Final cancellation, deadline, destination, and file publication checks |
+
+For example, selected fields from a second-pass failure look like:
+
+```json
+{
+  "name": "Interview loudness",
+  "status": "failed",
+  "error_type": "ExecutionError",
+  "failed_stage": "encoding",
+  "published": false,
+  "loudness": {"integrated_lufs": -24.0}
+}
+```
+
+The full `loudness` object also includes true peak, loudness range, threshold,
+offset, source, selected track, and target values. Before analysis succeeds it
+is `null`. A silent input may lack finite measurements; that is a validation
+failure, not a successful zero-LUFS normalization.
+
+Workflow execution encodes into a temporary sibling workspace and publishes
+only a nonempty successful candidate. A failed or cancelled encode keeps an
+existing destination. Publication failures can report `published: null` when
+the final state cannot be confirmed. Without overwrite, publication requires
+filesystem hard-link support. The destination's parent must already exist.
+The lower-level `workflow.plan(measurement)` remains an ordinary plan and does
+not provide staged publication on its own.
+
+Direct workflow callers can use `run(on_stage=callback, cancelled=predicate)`.
+Stage callbacks run on the calling thread. Measurement is reported first
+without values, then with its completed values, before encoding begins.
+Progress callbacks retain the runner's separate callback-thread behavior.
+
+Python can submit the same measured job:
+
+```python
+from flowmpeg import WorkflowJob, normalize_loudness_two_pass, run_batch
+
+workflow = normalize_loudness_two_pass("interview.wav", "interview-normalized.wav", target_integrated=-18)
+result = run_batch((WorkflowJob("Interview", workflow, timeout=1800, measurement_timeout=600),))
+for item in result.items:
+    print(item.name, item.status, item.failed_stage)
+    if item.loudness is not None:
+        print(item.loudness.integrated_lufs)
+```
 
 ## Build a batch in Python
 

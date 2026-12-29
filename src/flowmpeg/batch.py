@@ -17,8 +17,10 @@ from flowmpeg.compression import TargetSizeError, TargetSizeWorkflow
 from flowmpeg.diagnostics import redact_text
 from flowmpeg.errors import FlowmpegError, JobCancelledError
 from flowmpeg.hdr import HdrWorkflow
+from flowmpeg.loudness import LoudnessMeasurement
 from flowmpeg.plan import Plan
 from flowmpeg.progress import Progress
+from flowmpeg.workflows import LoudnessStage, LoudnessWorkflow
 
 BatchStatus: TypeAlias = Literal["completed", "failed", "cancelled", "skipped"]
 Pathish: TypeAlias = str | os.PathLike[str]
@@ -51,22 +53,30 @@ class BatchJob:
 
 @dataclass(frozen=True, slots=True)
 class WorkflowJob:
-    """A named staged compression workflow with per-job execution controls."""
+    """A named staged media workflow with per-job execution controls."""
 
     name: str
-    workflow: TargetSizeWorkflow | HdrWorkflow
+    workflow: TargetSizeWorkflow | HdrWorkflow | LoudnessWorkflow
     expected_duration: float | None = None
     timeout: float | None = None
     depends_on: tuple[str, ...] = ()
+    measurement_timeout: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Batch job names cannot be empty")
         _validate_dependencies(self.name, self.depends_on)
-        if not isinstance(self.workflow, TargetSizeWorkflow | HdrWorkflow):
-            raise TypeError("Workflow jobs require a compression workflow")
+        if not isinstance(
+            self.workflow, TargetSizeWorkflow | HdrWorkflow | LoudnessWorkflow
+        ):
+            raise TypeError("Workflow jobs require a measured media workflow")
         _optional_positive("Expected duration", self.expected_duration)
         _optional_positive("Timeout", self.timeout)
+        _optional_positive("Measurement timeout", self.measurement_timeout)
+        if self.measurement_timeout is not None and not isinstance(
+            self.workflow, LoudnessWorkflow
+        ):
+            raise ValueError("Measurement timeout is only supported for loudness jobs")
 
 
 BatchEntry: TypeAlias = BatchJob | WorkflowJob
@@ -96,6 +106,8 @@ class BatchItemResult:
     published: bool | None = None
     depends_on: tuple[str, ...] = ()
     blocked_by: tuple[str, ...] = ()
+    loudness: LoudnessMeasurement | None = None
+    failed_stage: LoudnessStage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +289,15 @@ def run_batch(
                 on_progress(current, progress)
 
         job_started = time.monotonic()
+        loudness_measurement: LoudnessMeasurement | None = None
+        loudness_stage: LoudnessStage | None = None
+
+        def stage_report(
+            stage: LoudnessStage, measurement: LoudnessMeasurement | None
+        ) -> None:
+            nonlocal loudness_measurement, loudness_stage
+            loudness_stage, loudness_measurement = stage, measurement
+
         try:
             actual_bytes = None
             target_bytes = None
@@ -295,6 +316,19 @@ def run_batch(
                     stderr_limit=stderr_limit,
                     termination_grace=termination_grace,
                 )
+            elif isinstance(job.workflow, LoudnessWorkflow):
+                normalized = job.workflow.run(
+                    ffmpeg=ffmpeg,
+                    measurement_timeout=job.measurement_timeout,
+                    timeout=job.timeout,
+                    cancelled=cancellation.is_cancelled,
+                    on_progress=report if on_progress is not None else None,
+                    expected_duration=job.expected_duration,
+                    on_stage=stage_report,
+                )
+                result = normalized.encoding
+                actual_bytes = normalized.actual_bytes
+                loudness_measurement = normalized.measurement
             else:
                 measured = job.workflow.run(
                     ffmpeg=ffmpeg,
@@ -320,6 +354,8 @@ def run_batch(
                 error_type=type(error).__name__,
                 published=False if isinstance(job, WorkflowJob) else None,
                 depends_on=job.depends_on,
+                loudness=loudness_measurement,
+                failed_stage=loudness_stage,
             )
             items.append(item)
             _notify(on_item, item)
@@ -339,9 +375,15 @@ def run_batch(
                 if isinstance(error, TargetSizeError)
                 else None,
                 published=False
-                if isinstance(job, WorkflowJob) and isinstance(error, TargetSizeError)
+                if isinstance(job, WorkflowJob)
+                and (
+                    isinstance(error, TargetSizeError)
+                    or loudness_stage in {"preflight", "measurement", "encoding"}
+                )
                 else None,
                 depends_on=job.depends_on,
+                loudness=loudness_measurement,
+                failed_stage=loudness_stage,
             )
             items.append(item)
             _notify(on_item, item)
@@ -363,6 +405,7 @@ def run_batch(
                 hdr_policy=hdr_policy,
                 published=True if isinstance(job, WorkflowJob) else None,
                 depends_on=job.depends_on,
+                loudness=loudness_measurement,
             )
             completed.add(job.name)
             items.append(item)

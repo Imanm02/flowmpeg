@@ -184,6 +184,7 @@ def test_python_documentation_examples_build(
         LoudnessWorkflow,
         "run",
         lambda *args, **kwargs: SimpleNamespace(
+            actual_bytes=0,
             measurement=SimpleNamespace(integrated_lufs=-18.4),
             encoding=SimpleNamespace(outputs=("program-exact.wav",), elapsed=0.0),
         ),

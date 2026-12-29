@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Save two-pass loudness jobs with first-pass data and stage-specific failures
+- Stage loudness outputs and share time limits across both passes
 - Declare batch prerequisites and report skipped dependents without using stale files
 - Bound process lines and raw progress records before allocating retained logs
 - Share ordinary plan deadlines across audio probes and encoding

@@ -32,6 +32,7 @@ MANIFEST_COMMANDS = frozenset(
         "remux",
         "compress-audio",
         "normalize-loudness",
+        "normalize-loudness-two-pass",
     }
 )
 

@@ -1061,8 +1061,9 @@ flowmpeg normalize-exact voice.wav -o voice-exact.wav --analyze-only --explain
 ```
 
 `--analyze-only` prints the loudness report and the exact second-pass command.
-The normal timeout applies to encoding. `--measurement-timeout` bounds the
-first pass separately. Existing outputs are rejected before measurement unless
+The normal timeout is shared by measurement, encoding, and staged publication.
+`--measurement-timeout` caps the first pass within the remaining budget.
+Existing outputs are rejected before measurement unless
 `--overwrite` is present.
 
 Use another track or delivery format when needed:

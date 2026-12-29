@@ -79,7 +79,7 @@ from flowmpeg.quality import QualityMetric, QualityReport, measure_quality
 from flowmpeg.scenes import SceneReport, detect_scenes
 from flowmpeg.shortcuts import AudioCodec
 from flowmpeg.silence import SilenceReport, detect_silence
-from flowmpeg.workflows import normalize_loudness_two_pass
+from flowmpeg.workflows import LoudnessWorkflow, normalize_loudness_two_pass
 
 _Factory = Callable[..., Plan]
 _ArtifactFactory = Callable[..., SegmentWorkflow]
@@ -3753,6 +3753,7 @@ def _print_batch_dry_run(
                     command=None,
                     explanation=job.workflow.explain(ffmpeg),
                     timeout=job.timeout,
+                    measurement_timeout=job.measurement_timeout,
                 )
             rows.append(row)
         report = {
@@ -3797,6 +3798,10 @@ def _print_batch_result(result: BatchResult) -> None:
             line += ": " + ", ".join(redact_text(value) for value in item.outputs)
         elif item.error:
             line += f": {item.error}"
+        if item.failed_stage is not None:
+            line += f" [stage: {item.failed_stage}]"
+        if item.loudness is not None and item.loudness.integrated_lufs is not None:
+            line += f" (measured {item.loudness.integrated_lufs:g} LUFS)"
         print(line)
     print(
         f"Batch finished in {result.elapsed:.2f}s: "
@@ -3922,8 +3927,8 @@ def _run_frame_workflow(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_two_pass_loudness(args: argparse.Namespace) -> int:
-    workflow = normalize_loudness_two_pass(
+def _build_loudness_workflow(args: argparse.Namespace) -> LoudnessWorkflow:
+    return normalize_loudness_two_pass(
         cast(str, args.source),
         cast(str, args.output),
         track=cast(int, args.track),
@@ -3935,6 +3940,10 @@ def _run_two_pass_loudness(args: argparse.Namespace) -> int:
         bitrate=cast(str | None, args.bitrate),
         overwrite=cast(bool, args.overwrite),
     )
+
+
+def _run_two_pass_loudness(args: argparse.Namespace) -> int:
+    workflow = _build_loudness_workflow(args)
     ffmpeg = cast(str, args.ffmpeg)
     if cast(bool, args.dry_run):
         if cast(bool, args.analyze_only):
@@ -3976,7 +3985,7 @@ def _run_two_pass_loudness(args: argparse.Namespace) -> int:
     assert integrated is not None
     print(
         f"Measured {integrated:g} LUFS; "
-        f"finished in {result.encoding.elapsed:.2f}s: {destination}"
+        f"encoded in {result.encoding.elapsed:.2f}s: {destination}"
     )
     return 0
 

@@ -113,6 +113,7 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def _build_job(entry: object, root: Path) -> BatchEntry:
     from flowmpeg.cli import (
         _build_hdr_workflow,
+        _build_loudness_workflow,
         _build_media_plan,
         _build_size_workflow,
         build_parser,
@@ -123,9 +124,10 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
         "command",
         "timeout",
         "depends_on",
+        "measurement_timeout",
     }:
         raise GraphError(
-            "Batch jobs accept only name, command, timeout, and depends_on"
+            "Batch jobs accept only name, command, timeout, depends_on, and measurement_timeout"
         )
     name = entry.get("name")
     if not isinstance(name, str) or not name.strip() or len(name) > 200:
@@ -165,7 +167,22 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
             args = build_parser().parse_args(arguments)
     except SystemExit as error:
         raise GraphError("Batch job has invalid command arguments") from error
-    measured = spec.name in {"shrink-to-size", "shrink-hdr"}
+    measured = spec.name in {
+        "shrink-to-size",
+        "shrink-hdr",
+        "normalize-loudness-two-pass",
+    }
+    if spec.name == "normalize-loudness-two-pass" and (
+        args.analyze_only or args.measurement_timeout is not None
+    ):
+        raise GraphError(
+            "Manifest loudness jobs run both passes; set measurement_timeout on the job"
+        )
+    if (
+        entry.get("measurement_timeout") is not None
+        and spec.name != "normalize-loudness-two-pass"
+    ):
+        raise GraphError("measurement_timeout only applies to loudness jobs")
     fields = ("source", "output") if measured else (*args.positionals, "output")
     for field in fields:
         value = getattr(args, field)
@@ -178,10 +195,16 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
             workflow = (
                 _build_hdr_workflow(args)
                 if spec.name == "shrink-hdr"
+                else _build_loudness_workflow(args)
+                if spec.name == "normalize-loudness-two-pass"
                 else _build_size_workflow(args)
             )
             return WorkflowJob(
-                name, workflow, timeout=entry.get("timeout"), depends_on=depends_on
+                name,
+                workflow,
+                timeout=entry.get("timeout"),
+                depends_on=depends_on,
+                measurement_timeout=entry.get("measurement_timeout"),
             )
         plan, duration = _build_media_plan(args)
         return BatchJob(

@@ -377,7 +377,7 @@ def _workspace(target: Path, prefix: str) -> Iterator[Path]:
         with tempfile.TemporaryDirectory(prefix=prefix, dir=target.parent) as directory:
             yield Path(directory)
     except OSError as error:
-        raise FlowmpegError("A compression workspace file operation failed") from error
+        raise FlowmpegError("A media workspace file operation failed") from error
 
 
 def _deadline(timeout: float | None) -> float | None:

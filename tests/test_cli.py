@@ -1641,7 +1641,7 @@ def test_two_pass_loudness_runs_both_passes(
     )
     output = capsys.readouterr().out
     assert "Measured -18.4 LUFS" in output
-    assert "finished in 1.25s: exact.wav" in output
+    assert "encoded in 1.25s: exact.wav" in output
 
 
 def test_hls_dry_run_prints_owned_directory_plan(

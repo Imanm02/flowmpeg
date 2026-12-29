@@ -123,6 +123,7 @@ from flowmpeg.streams import (
     input,
 )
 from flowmpeg.workflows import (
+    LoudnessStage,
     LoudnessWorkflow,
     LoudnessWorkflowResult,
     normalize_loudness_two_pass,
@@ -182,6 +183,7 @@ __all__ = [
     "LoudnessMeasurement",
     "load_batch_manifest",
     "LoudnessWorkflow",
+    "LoudnessStage",
     "LoudnessWorkflowResult",
     "MediaGraph",
     "MediaInput",

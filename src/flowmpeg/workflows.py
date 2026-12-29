@@ -5,11 +5,21 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Literal, TypeAlias
 
 from flowmpeg import shortcuts
+from flowmpeg.compression import (
+    _check_cancelled,
+    _deadline,
+    _probe_limit,
+    _progress_duration,
+    _remaining,
+    _workspace,
+)
 from flowmpeg.diagnostics import display_argv, redact_text
-from flowmpeg.errors import GraphError, OutputExistsError
+from flowmpeg.errors import FlowmpegError, GraphError, OutputExistsError
 from flowmpeg.loudness import (
     LoudnessMeasurement,
     _measurement_argv,
@@ -21,6 +31,10 @@ from flowmpeg.progress import Progress
 from flowmpeg.runner import RunResult
 from flowmpeg.shortcuts import AudioCodec
 
+LoudnessStage: TypeAlias = Literal[
+    "preflight", "measurement", "encoding", "publication"
+]
+
 
 @dataclass(frozen=True, slots=True)
 class LoudnessWorkflowResult:
@@ -28,6 +42,7 @@ class LoudnessWorkflowResult:
 
     measurement: LoudnessMeasurement
     encoding: RunResult
+    actual_bytes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +97,7 @@ class LoudnessWorkflow:
         *,
         ffmpeg: str = "ffmpeg",
         timeout: float | None = None,
+        cancelled: Callable[[], bool] | None = None,
     ) -> LoudnessMeasurement:
         """Run the analysis pass without writing an output file."""
 
@@ -93,6 +109,7 @@ class LoudnessWorkflow:
             target_range=self.target_range,
             ffmpeg=ffmpeg,
             timeout=timeout,
+            cancelled=cancelled,
         )
 
     def plan(self, measurement: LoudnessMeasurement) -> Plan:
@@ -118,18 +135,76 @@ class LoudnessWorkflow:
         timeout: float | None = None,
         on_progress: Callable[[Progress], None] | None = None,
         expected_duration: float | None = None,
+        cancelled: Callable[[], bool] | None = None,
+        on_stage: Callable[[LoudnessStage, LoudnessMeasurement | None], None]
+        | None = None,
     ) -> LoudnessWorkflowResult:
         """Measure the source, then encode it with the measured values."""
 
-        _check_existing_output(self)
-        measurement = self.measure(ffmpeg=ffmpeg, timeout=measurement_timeout)
-        encoding = self.plan(measurement).run(
+        deadline = _deadline(timeout)
+        expected_duration = _progress_duration(expected_duration)
+        for callback in (cancelled, on_progress, on_stage):
+            if callback is not None and not callable(callback):
+                raise GraphError("Workflow callbacks must be callable")
+        _probe_limit(deadline, measurement_timeout)
+        _check_cancelled(cancelled)
+        if on_stage is not None:
+            on_stage("preflight", None)
+        target = _loudness_target(self)
+        _check_cancelled(cancelled)
+        if on_stage is not None:
+            on_stage("measurement", None)
+        measurement = self.measure(
             ffmpeg=ffmpeg,
-            on_progress=on_progress,
-            expected_duration=expected_duration,
-            timeout=timeout,
+            timeout=_probe_limit(deadline, measurement_timeout),
+            cancelled=cancelled,
         )
-        return LoudnessWorkflowResult(measurement, encoding)
+        if on_stage is not None:
+            on_stage("measurement", measurement)
+        _check_cancelled(cancelled)
+        _remaining(deadline)
+        with _workspace(target, ".flowmpeg-loudness-") as directory:
+            candidate = directory / ("candidate" + target.suffix)
+            if on_stage is not None:
+                on_stage("encoding", measurement)
+            _check_cancelled(cancelled)
+            encoding = (
+                replace(self, destination=str(candidate), overwrite=False)
+                .plan(measurement)
+                .run(
+                    ffmpeg=ffmpeg,
+                    on_progress=on_progress,
+                    expected_duration=expected_duration,
+                    timeout=_remaining(deadline),
+                    cancelled=cancelled,
+                )
+            )
+            _check_cancelled(cancelled)
+            _remaining(deadline)
+            if not candidate.is_file() or candidate.stat().st_size <= 0:
+                raise GraphError(
+                    "Loudness encoding did not create a nonempty candidate"
+                )
+            actual_bytes = candidate.stat().st_size
+            if on_stage is not None:
+                on_stage("publication", measurement)
+            _check_cancelled(cancelled)
+            _remaining(deadline)
+            _loudness_target(self)
+            try:
+                if self.overwrite:
+                    os.replace(candidate, target)
+                else:
+                    os.link(candidate, target)
+            except FileExistsError as error:
+                raise OutputExistsError(
+                    "Loudness output appeared during encoding"
+                ) from error
+            except OSError as error:
+                raise FlowmpegError("Could not publish loudness output") from error
+        return LoudnessWorkflowResult(
+            measurement, replace(encoding, outputs=(self.destination,)), actual_bytes
+        )
 
 
 def normalize_loudness_two_pass(
@@ -187,6 +262,7 @@ def _validate_workflow(workflow: LoudnessWorkflow) -> None:
         raise GraphError(f"Unknown audio codec: {workflow.codec}")
     if not isinstance(workflow.overwrite, bool):
         raise GraphError("Overwrite state must be Boolean")
+    shortcuts._audio_args(workflow.destination, workflow.codec, workflow.bitrate)
 
 
 def _require_matching_measurement(
@@ -211,22 +287,35 @@ def _require_matching_measurement(
         raise GraphError("Loudness measurement targets must match the workflow")
 
 
-def _check_existing_output(workflow: LoudnessWorkflow) -> None:
+def _loudness_target(workflow: LoudnessWorkflow) -> Path:
     path = local_path(workflow.destination)
-    if path is not None and os.path.lexists(path) and not workflow.overwrite:
+    if path is None:
+        raise GraphError("Staged loudness outputs require a local file path")
+    if same_destination(workflow.source, workflow.destination):
+        raise GraphError("A workflow output cannot replace its input")
+    path = Path(os.path.abspath(path))
+    if not path.parent.is_dir():
+        raise GraphError("Loudness output parent directory must exist")
+    if os.path.lexists(path) and (not workflow.overwrite or path.is_dir()):
         raise OutputExistsError(f"Output already exists: {workflow.destination}")
+    return path
 
 
 def _bounded(name: str, value: float, lower: float, upper: float) -> None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise GraphError(f"{name.capitalize()} must be a finite number")
-    if not math.isfinite(value) or value < lower or value > upper:
+    try:
+        valid = math.isfinite(value) and lower <= value <= upper
+    except OverflowError:
+        valid = False
+    if not valid:
         raise GraphError(
             f"{name.capitalize()} must be at least {lower:g} and at most {upper:g}"
         )
 
 
 __all__ = [
+    "LoudnessStage",
     "LoudnessWorkflow",
     "LoudnessWorkflowResult",
     "normalize_loudness_two_pass",

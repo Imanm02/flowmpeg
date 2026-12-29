@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "jobs": [
+    {
+      "name": "Interview loudness",
+      "command": ["normalize-exact", "interview.wav", "--target-integrated", "-18", "-o", "interview-normalized.wav"],
+      "measurement_timeout": 600,
+      "timeout": 1800
+    },
+    {
+      "name": "Lossless archive",
+      "depends_on": ["Interview loudness"],
+      "command": ["extract-audio", "interview-normalized.wav", "--codec", "flac", "-o", "interview-archive.flac"]
+    },
+    {
+      "name": "Independent intro",
+      "command": ["normalize-exact", "intro.wav", "--target-integrated", "-18", "-o", "intro-normalized.wav"],
+      "measurement_timeout": 60,
+      "timeout": 300
+    }
+  ]
+}
