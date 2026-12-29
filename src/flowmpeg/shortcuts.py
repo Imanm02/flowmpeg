@@ -1217,7 +1217,12 @@ def grid(
     _even_positive_integer("cell_width", cell_width)
     _even_positive_integer("cell_height", cell_height)
     videos = tuple(
-        scale(input(source).video(), width=cell_width, height=cell_height)
+        _fit_canvas_video(
+            input(source).video(),
+            width=cell_width,
+            height=cell_height,
+            color="black" if fill == "none" else fill,
+        )
         for source in source_values
     )
     video = stack_video(

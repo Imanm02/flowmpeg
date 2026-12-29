@@ -455,7 +455,9 @@ def test_grid_scales_cells_and_stops_at_shortest() -> None:
 
     graph = plan.filter_graph()
     assert graph is not None
-    assert graph.count("scale=640:360") == 4
+    assert graph.count("scale=w=max(2\\,trunc(min(640\\,360*dar)/2)*2)") == 4
+    assert graph.count("setsar=1") == 4
+    assert graph.count("pad=w=640:h=360") == 4
     assert ("xstack=inputs=4:layout=0_0|w0_0|0_h0|w2_h0:fill=black:shortest=1") in graph
     assert "0:a:0" not in plan.raw_argv()
 

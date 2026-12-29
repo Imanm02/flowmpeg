@@ -1070,7 +1070,12 @@ _COMMAND_REQUIREMENTS = {
         "filter:setsar",
     ),
     "grid": _requirements(
-        "encoder:libx264", "filter:scale", "filter:xstack", "muxer:mp4"
+        "encoder:libx264",
+        "filter:pad",
+        "filter:scale",
+        "filter:setsar",
+        "filter:xstack",
+        "muxer:mp4",
     ),
     "fit-canvas": _requirements(*_MP4, "filter:pad", "filter:scale", "filter:setsar"),
     "picture-in-picture": _requirements(

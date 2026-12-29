@@ -31,7 +31,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `watermark` | `mark` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:overlay`, `muxer:mp4` |
 | `join-matching` | `join` | media | media | `creator`, `archive` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:asetpts`, `filter:concat`, `filter:setpts`, `muxer:mp4` |
 | `join-normalized` | `join-any`, `normalize-join` | two or more media files | media | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:aformat`, `filter:aresample`, `filter:asetpts`, `filter:concat`, `filter:fps`, `filter:pad`, `filter:scale`, `filter:setpts`, `filter:setsar`, `muxer:mp4` |
-| `grid` | none | media | video | `creator`, `silent-input` | `composition` | `encoder:libx264`, `filter:scale`, `filter:xstack`, `muxer:mp4` |
+| `grid` | none | media | video | `creator`, `silent-input` | `composition` | `encoder:libx264`, `filter:pad`, `filter:scale`, `filter:setsar`, `filter:xstack`, `muxer:mp4` |
 | `fit-canvas` | `fit` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:pad`, `filter:scale`, `filter:setsar`, `muxer:mp4` |
 | `picture-in-picture` | `pip` | media | video | `creator`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:overlay`, `filter:scale`, `filter:setpts`, `muxer:mp4` |
 | `blurred-background` | `blur-bg` | media | video | `creator`, `delivery`, `silent-input` | `composition` | `encoder:aac`, `encoder:libx264`, `filter:crop`, `filter:gblur`, `filter:overlay`, `filter:scale`, `filter:setsar`, `filter:split`, `muxer:mp4` |

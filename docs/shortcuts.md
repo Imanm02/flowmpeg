@@ -570,6 +570,27 @@ use FFmpeg's normal framesync ending behavior.
 ff.grid(["short.mp4", "long.mp4"], "long-grid.mp4", shortest=False).run()
 ```
 
+### Compare a tape capture with a vertical phone clip
+
+Grid cells preserve the displayed shape of each source, including non-square
+pixels. Content is fitted inside the requested cell and letterboxed, not
+stretched. The final grid uses square pixels and drops audio:
+
+```python
+ff.grid(["tape.mkv", "phone.mp4"], "comparison.mp4", columns=2, cell_width=320, cell_height=240).run()
+```
+
+| Input | Display shape | Content inside its 320 by 240 cell |
+|---|---|---|
+| 720 by 576 tape, sample aspect 16:15 | 4:3 | 320 by 240 |
+| 1080 by 1920 phone, square pixels | 9:16 | 134 by 240, with side bars |
+
+Output: `comparison.mp4`, a 640 by 240 square-pixel canvas. Content dimensions
+round down to even values for H.264. `fill` sets the letterbox colour and any
+unused grid area. With `fill="none"`, cell letterboxing still uses black;
+`none` only disables xstack's gap fill. The grid stops at the shortest input
+unless `shortest=False` is selected.
+
 ### Save the first frame as JPEG
 
 ```python
