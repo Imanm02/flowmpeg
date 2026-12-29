@@ -312,7 +312,7 @@ Useful next work, separate from those bugs:
   canvas, normalizing joined clips, or making contact sheets.
 - [x] Escape literal filter values through both FFmpeg parser layers, without
   losing colons, apostrophes, backslashes, or edge whitespace.
-- [ ] Reject Windows drive-qualified UI folder names before filesystem access.
+- [x] Reject Windows drive-qualified UI folder names before filesystem access.
 - [ ] Bound JSON nesting and return validation errors for deep UI requests.
 - [ ] Keep UI JSON responses valid for escaped Unicode and POSIX filenames
   containing undecodable bytes.

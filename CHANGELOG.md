@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep new UI folders inside the displayed parent across Windows drive forms
 - Preserve display aspect ratios in fitted, cropped, and blurred canvas outputs
 - Reject overflowing runner numbers and unsupported cleanup waits before startup
 - Preserve punctuation and whitespace through both filter parsing layers

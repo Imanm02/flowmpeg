@@ -6,7 +6,7 @@ import os
 import stat
 from dataclasses import dataclass
 from itertools import islice
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 MAX_DIRECTORY_ENTRIES = 1000
 
@@ -83,6 +83,7 @@ def create_directory(parent_path: str, name: str) -> str:
         or name in {".", ".."}
         or "/" in name
         or "\\" in name
+        or PureWindowsPath(name).drive
         or any(ord(character) < 32 for character in name)
     ):
         raise ValueError("folder name must be one plain path component")

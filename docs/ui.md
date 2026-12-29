@@ -154,9 +154,15 @@ changed by browsing.
 - Output file fields let you choose a folder and enter a new filename.
 - Output folder fields can create one direct child folder.
 
-Folder creation rejects empty names, parent traversal, path separators, and
-an existing destination. This keeps the action inside the folder currently
-shown by the picker.
+Folder creation rejects empty names, parent traversal, path separators,
+Windows drive-qualified names, and an existing destination. This keeps the
+action inside the folder currently shown by the picker.
+
+For example, browse to `D:/Camera` and enter `Review 2026` as the new folder
+name. The result is `D:/Camera/Review 2026`. Do not enter `C:Review 2026` or
+`C:/Review 2026`; both are rejected, not interpreted as another destination.
+Select a different parent in the picker before creating a folder on another
+drive. Ordinary dotted and non-ASCII folder names remain valid.
 
 URLs can still be typed into input fields when the selected command accepts a
 network source. Flowmpeg passes that URL to FFmpeg only when the job runs.
