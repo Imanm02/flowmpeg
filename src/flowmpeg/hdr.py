@@ -29,6 +29,7 @@ from flowmpeg.errors import (
     BinaryUnusableError,
     GraphError,
     JobTimeoutError,
+    ProbeError,
 )
 from flowmpeg.hdr_scan import scan_hdr_metadata
 from flowmpeg.plan import Plan, output
@@ -239,9 +240,17 @@ class HdrWorkflow:
         _check_cancelled(cancelled)
         target = _check_target(self.source, self.destination, self.overwrite)
         source = _source_path(self.source)
-        info = probe(
-            source, ffprobe=ffprobe, timeout=_probe_limit(deadline, probe_timeout)
-        )
+        try:
+            info = probe(
+                source,
+                ffprobe=ffprobe,
+                timeout=_probe_limit(deadline, probe_timeout),
+                cancelled=cancelled,
+            )
+        except ProbeError:
+            _check_cancelled(cancelled)
+            _remaining(deadline)
+            raise
         _check_cancelled(cancelled)
         scanned_frames = None
         if self.full_scan:
@@ -255,12 +264,18 @@ class HdrWorkflow:
             metadata = report.static_parameters
             scanned_frames = report.frames_scanned
         else:
-            sample = probe_raw(
-                source,
-                ffprobe=ffprobe,
-                timeout=_probe_limit(deadline, probe_timeout),
-                video_packets=64,
-            )
+            try:
+                sample = probe_raw(
+                    source,
+                    ffprobe=ffprobe,
+                    timeout=_probe_limit(deadline, probe_timeout),
+                    video_packets=64,
+                    cancelled=cancelled,
+                )
+            except ProbeError:
+                _check_cancelled(cancelled)
+                _remaining(deadline)
+                raise
             metadata = _static_parameters(sample)
         plan = self._plan(info, metadata)
         filters = {"format", "scale"}

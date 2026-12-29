@@ -137,8 +137,10 @@ lets an application validate filesystem aliases before it starts the process.
 
 Cancellation is checked before and between automatic audio probes. A plan
 cancelled before startup does not inspect its media or launch FFmpeg. An
-in-progress probe is still limited by the supplied probe timeout; cancellation
-is checked again when it returns.
+in-progress probe also checks the cancellation predicate while waiting, even
+when its own timeout is disabled. Cancellation stops and reaps that probe
+before the encoder can start. The predicate must be callable; exceptions
+raised by application code keep their original type after cleanup.
 
 An ordinary plan shares one `timeout` budget across validation, every automatic
 audio probe, and encoding. Each probe is limited to the smaller of
@@ -167,6 +169,13 @@ The common `probe()` path converts FFprobe JSON into frozen container and stream
 objects. Missing and `N/A` fields become `None`. Exact ratios remain rational
 values. `probe_raw()` remains available for packets, frames, or fields that do
 not belong in the common model.
+
+Both inspection functions accept `cancelled=token.is_cancelled`. Calls without
+a predicate keep the ordinary blocking subprocess path. A local probe timeout
+raises `ProbeError`. When probing spends the remaining shared plan, size, or
+HDR workflow deadline, that workflow raises `JobTimeoutError` instead. A
+shorter per-probe limit remains a `ProbeError`, so callers can distinguish a
+slow inspection from an exhausted delivery budget.
 
 ## Workflow boundary
 

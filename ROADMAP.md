@@ -415,7 +415,7 @@ release assets remain unchanged.
 - [x] Reset omitted optional fields when restoring a saved UI preset.
 - [ ] Reject stale preview responses after edits or command changes.
 - [ ] Preserve surrogateescaped filenames in saved UI job history.
-- [ ] Observe cancellation while FFprobe is running, and report a spent
+- [x] Observe cancellation while FFprobe is running, and report a spent
   shared deadline as a timeout rather than an unrelated probe failure.
 - [ ] Deliver flushed analysis lines before the subprocess exits.
 - [ ] Define pixel-exact crop behavior for odd rectangles in subsampled
@@ -423,6 +423,8 @@ release assets remain unchanged.
 
 ### Useful next work
 
+- [ ] Cancel HDR capability-listing subprocesses while their output is read,
+  rather than observing cancellation only between those listings.
 - [ ] Bound FFprobe JSON output and nesting before parsing metadata.
 - [ ] Keep ownership of inherited subprocess pipes after a launcher exits,
   so a surviving descendant cannot delay cancellation cleanup indefinitely.

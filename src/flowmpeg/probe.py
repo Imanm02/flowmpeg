@@ -6,12 +6,21 @@ import json
 import math
 import os
 import subprocess
-from collections.abc import Mapping
+import time
+import warnings
+from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import cast
 
 from flowmpeg.diagnostics import display_argv, redact_text
-from flowmpeg.errors import BinaryNotFoundError, BinaryUnusableError, ProbeError
+from flowmpeg.errors import (
+    BinaryNotFoundError,
+    BinaryUnusableError,
+    JobCancelledError,
+    ProbeError,
+)
+from flowmpeg.processes import popen_group_options, stop_process_tree
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,10 +138,13 @@ def probe(
     *,
     ffprobe: str = "ffprobe",
     timeout: float | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> MediaInfo:
     """Inspect a media source with FFprobe and return typed information."""
 
-    return parse_probe_data(probe_raw(source, ffprobe=ffprobe, timeout=timeout))
+    return parse_probe_data(
+        probe_raw(source, ffprobe=ffprobe, timeout=timeout, cancelled=cancelled)
+    )
 
 
 def probe_raw(
@@ -141,6 +153,7 @@ def probe_raw(
     ffprobe: str = "ffprobe",
     timeout: float | None = None,
     video_packets: int | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, object]:
     """Return FFprobe JSON, optionally sampling a bounded video packet interval."""
 
@@ -155,6 +168,8 @@ def probe_raw(
         )
     if timeout is not None and not _positive_finite_number(timeout):
         raise ValueError("Probe timeout must be positive and finite")
+    if cancelled is not None and not callable(cancelled):
+        raise ValueError("Probe cancellation predicate must be callable")
     if video_packets is not None and (
         isinstance(video_packets, bool)
         or not isinstance(video_packets, int)
@@ -183,26 +198,12 @@ def probe_raw(
         ),
         source_text,
     )
-    try:
-        completed = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-    except FileNotFoundError as error:
-        raise BinaryNotFoundError(
-            f"FFprobe was not found: {ffprobe}", tool="ffprobe"
-        ) from error
-    except OSError as error:
-        raise BinaryUnusableError(
-            f"FFprobe could not be started: {ffprobe}", tool="ffprobe"
-        ) from error
-    except subprocess.TimeoutExpired as error:
-        raise ProbeError(f"FFprobe timed out: {display_argv(argv)}") from error
+    _check_probe_cancelled(cancelled)
+    completed = (
+        _run_uncancellable_probe(argv, timeout)
+        if cancelled is None
+        else _run_cancellable_probe(argv, timeout, cancelled)
+    )
 
     if completed.returncode != 0:
         stderr = redact_text(completed.stderr)[-8_000:].strip()
@@ -221,6 +222,105 @@ def probe_raw(
     if not isinstance(value, dict):
         raise ProbeError("FFprobe returned a non-object JSON value")
     return cast(dict[str, object], value)
+
+
+def _check_probe_cancelled(cancelled: Callable[[], bool] | None) -> None:
+    if cancelled is not None and cancelled():
+        raise JobCancelledError("FFprobe inspection was cancelled")
+
+
+def _run_uncancellable_probe(
+    argv: tuple[str, ...], timeout: float | None
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError as error:
+        raise BinaryNotFoundError(
+            f"FFprobe was not found: {argv[0]}", tool="ffprobe"
+        ) from error
+    except OSError as error:
+        raise BinaryUnusableError(
+            f"FFprobe could not be started: {argv[0]}", tool="ffprobe"
+        ) from error
+    except subprocess.TimeoutExpired as error:
+        raise ProbeError(f"FFprobe timed out: {display_argv(argv)}") from error
+
+
+def _run_cancellable_probe(
+    argv: tuple[str, ...], timeout: float | None, cancelled: Callable[[], bool]
+) -> subprocess.CompletedProcess[str]:
+    started = time.monotonic()
+    _check_probe_cancelled(cancelled)
+    try:
+        process = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            shell=False,
+            **popen_group_options(),
+        )
+    except FileNotFoundError as error:
+        raise BinaryNotFoundError(
+            f"FFprobe was not found: {argv[0]}", tool="ffprobe"
+        ) from error
+    except OSError as error:
+        raise BinaryUnusableError(
+            f"FFprobe could not be started: {argv[0]}", tool="ffprobe"
+        ) from error
+    try:
+        while True:
+            _check_probe_cancelled(cancelled)
+            remaining = (
+                None if timeout is None else timeout - (time.monotonic() - started)
+            )
+            if remaining is not None and remaining <= 0:
+                assert timeout is not None
+                raise ProbeError(
+                    f"FFprobe timed out: {display_argv(argv)}"
+                ) from subprocess.TimeoutExpired(argv, timeout)
+            try:
+                stdout, stderr = process.communicate(
+                    timeout=0.05 if remaining is None else min(0.05, remaining)
+                )
+            except subprocess.TimeoutExpired:
+                continue
+            _check_probe_cancelled(cancelled)
+            if timeout is not None and time.monotonic() - started >= timeout:
+                raise ProbeError(
+                    f"FFprobe timed out: {display_argv(argv)}"
+                ) from subprocess.TimeoutExpired(argv, timeout)
+            assert process.returncode is not None
+            return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+    except BaseException:
+        try:
+            stopped = stop_process_tree(process, 2.0)
+        except BaseException:
+            stopped = False
+        if not stopped:
+            with suppress(Warning):
+                warnings.warn(
+                    "FFprobe cleanup could not confirm process exit",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+        raise
+    finally:
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                with suppress(OSError):
+                    stream.close()
 
 
 def parse_probe_data(data: Mapping[str, object]) -> MediaInfo:

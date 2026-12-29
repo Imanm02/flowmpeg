@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flowmpeg.diagnostics import redact_text
-from flowmpeg.errors import GraphError, JobTimeoutError
+from flowmpeg.errors import GraphError, JobTimeoutError, ProbeError
 from flowmpeg.model import MediaGraph, StreamRef
 from flowmpeg.pathing import local_path, same_destination
 from flowmpeg.streams import Stream
@@ -328,11 +328,17 @@ class Plan:
                         else min(probe_timeout, remaining)
                     )
                 )
-                audio_streams = probe(
-                    _inspection_path(source, cwd),
-                    ffprobe=ffprobe,
-                    timeout=limit,
-                ).audio_streams
+                try:
+                    audio_streams = probe(
+                        _inspection_path(source, cwd),
+                        ffprobe=ffprobe,
+                        timeout=limit,
+                        cancelled=cancelled,
+                    ).audio_streams
+                except ProbeError:
+                    _raise_cancelled(cancelled)
+                    _remaining_plan_timeout(started, timeout)
+                    raise
                 _raise_cancelled(cancelled)
                 _remaining_plan_timeout(started, timeout)
                 if not audio_streams:

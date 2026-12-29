@@ -18,6 +18,7 @@ from flowmpeg.errors import (
     JobCancelledError,
     JobTimeoutError,
     OutputExistsError,
+    ProbeError,
 )
 from flowmpeg.pathing import local_path, same_destination
 from flowmpeg.plan import Plan, output
@@ -252,7 +253,17 @@ class TargetSizeWorkflow:
         _check_cancelled(cancelled)
         target = _check_target(self.source, self.destination, self.overwrite)
         probe_limit = _probe_limit(deadline, probe_timeout)
-        info = probe(_source_path(self.source), ffprobe=ffprobe, timeout=probe_limit)
+        try:
+            info = probe(
+                _source_path(self.source),
+                ffprobe=ffprobe,
+                timeout=probe_limit,
+                cancelled=cancelled,
+            )
+        except ProbeError:
+            _check_cancelled(cancelled)
+            _remaining(deadline)
+            raise
         budget = self.budget(info)
         with _workspace(target, ".flowmpeg-size-") as directory:
             first, second = self.plans(budget)

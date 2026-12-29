@@ -677,6 +677,33 @@ h264
 Probe results use typed objects. Missing FFprobe fields become `None`, so code
 should check fields that are not guaranteed by the container.
 
+### Let a Cancel button stop a slow inspection
+
+For a desktop import screen, keep a cancellation token with the current job.
+Its Cancel button calls `token.cancel()` while inspection is running:
+
+```python
+from flowmpeg import CancellationToken, probe
+
+token = CancellationToken()
+info = probe("camera.mov", timeout=30, cancelled=token.is_cancelled)
+print(info.duration)
+```
+
+No output file is created. Cancelling before startup launches no process;
+cancelling during inspection stops and reaps FFprobe. The same predicate can
+be passed to `Plan.run`, `shrink_to_size(...).run`, or `shrink_hdr(...).run`.
+This cancellation request can come from another thread; the inspection call
+itself is synchronous, so run it outside the UI event loop.
+
+| Condition | Error the caller receives |
+|---|---|
+| The token is cancelled before or during a probe | `JobCancelledError` |
+| A five-second probe limit expires inside a longer job budget | `ProbeError` |
+| Probing exhausts the shared whole-job deadline | `JobTimeoutError` |
+| The requested FFprobe executable does not exist | `BinaryNotFoundError` |
+| The executable exists but the OS cannot start it | `BinaryUnusableError` |
+
 ## 17. Show progress and set a timeout
 
 **Input:** `source.mp4`
