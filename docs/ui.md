@@ -170,8 +170,9 @@ network source. Flowmpeg passes that URL to FFmpeg only when the job runs.
 Non-ASCII filenames, such as `café.mov`, stay intact when the picker sends
 them to a command form. JSON responses may spell that name as
 `caf\u00e9.mov`; decoding the response restores the same name, not a renamed
-file. On POSIX, directories can also contain filename bytes that are not
-valid UTF-8. The listing retains those paths using escaped JSON strings
+file. On POSIX filesystems that permit them, directories can also contain
+filename bytes that are not valid UTF-8. The listing retains those paths using
+escaped JSON strings
 instead of failing the whole request. Such names may not render as readable
 text in a browser. Browsing never renames them or changes their file bytes.
 

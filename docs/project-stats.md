@@ -17,8 +17,8 @@ source change.
 | Stable error identifiers | 16 | CLI error guide |
 | Stable audit findings | 20 | Media audit |
 | Doctor feature groups | 19 | Doctor requirements |
-| Test function definitions | 884 | `tests/test_*.py` |
-| UI test function definitions | 216 | `tests/test_ui_*.py` |
+| Test function definitions | 885 | `tests/test_*.py` |
+| UI test function definitions | 217 | `tests/test_ui_*.py` |
 | FFmpeg integration tests | 70 | Pytest markers |
 | Documentation pages | 26 | `docs/*.md` |
 | Documented command lines | 688 | Markdown code lines |
