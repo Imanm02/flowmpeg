@@ -369,6 +369,41 @@ published 0.2.0a3 wheel or source archive. Earlier release assets are unchanged.
 - [x] Bound runner protocol line reads and per-record raw fields. Queue and
   retained-log limits do not cap a line iterator's temporary allocation.
 
+### Follow-up verification
+
+All five follow-up items above are implemented on `main`. The
+[follow-up CI run](https://github.com/Imanm02/flowmpeg/actions/runs/52537767422)
+passed all 13 jobs on code snapshot
+`570092d69e851e2ffd146c969945bb274333f3af`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,152 passed, three platform-related skips, 90.54 percent coverage |
+| Real-browser interactions | Seven cases passed locally and in Linux CI |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 119 integration cases with two optional-capability skips |
+
+The local skips are the same two Windows symlink-permission cases and one
+POSIX-only filename case described above. The source profiles still omit
+libvmaf and libsvtav1. Typing passed for Windows and Linux targets, with the
+same local source-build workaround for application control. No security
+settings changed. Formatting, content scans, generated references, lockfile
+validation, and an isolated local wheel install passed.
+
+Ready examples cover [dependent conference deliveries](docs/batch-jobs.md#keep-failed-prerequisites-from-producing-stale-deliveries),
+[measured podcast delivery](docs/batch-jobs.md#save-measured-podcast-deliveries),
+[shared plan deadlines](docs/design.md#process-runner), and
+[repeatable browser checks](docs/ui.md#reproduce-the-browser-interaction-checks).
+The browser tests also found and fixed a duplicate-submission race and
+automatic selection of browser-blocked low ports. A temporary CI source
+download timeout led to bounded retries; certificate and checksum failures
+remain strict. CI keeps its public-repository-only guard and adds no paid
+service or artifact uploads.
+
+These are development changes, not a new published release. The 0.2.0a3
+release assets remain unchanged.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.
