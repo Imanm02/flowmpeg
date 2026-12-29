@@ -404,6 +404,33 @@ service or artifact uploads.
 These are development changes, not a new published release. The 0.2.0a3
 release assets remain unchanged.
 
+## Post-follow-up review
+
+### Confirmed bugs
+
+- [x] Resolve relative `file:` inputs and outputs beside their manifest, and
+  detect aliases against plain output paths before running a job.
+- [ ] Preserve display geometry and square pixels in mixed-source grids.
+- [ ] Keep valid audiogram waveforms visible on small output canvases.
+- [ ] Reset omitted optional fields when restoring a saved UI preset.
+- [ ] Reject stale preview responses after edits or command changes.
+- [ ] Preserve surrogateescaped filenames in saved UI job history.
+- [ ] Observe cancellation while FFprobe is running, and report a spent
+  shared deadline as a timeout rather than an unrelated probe failure.
+- [ ] Deliver flushed analysis lines before the subprocess exits.
+- [ ] Define pixel-exact crop behavior for odd rectangles in subsampled
+  media instead of silently rounding the requested geometry.
+
+### Useful next work
+
+- [ ] Bound FFprobe JSON output and nesting before parsing metadata.
+- [ ] Keep ownership of inherited subprocess pipes after a launcher exits,
+  so a surviving descendant cannot delay cancellation cleanup indefinitely.
+- [ ] Offer opt-in UI preferences that survive a new automatic port without
+  weakening loopback origin checks or silently writing settings to disk.
+- [ ] Expose explicit grid fit, crop, and stretch policies while keeping
+  display-preserving letterboxing as the default.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.

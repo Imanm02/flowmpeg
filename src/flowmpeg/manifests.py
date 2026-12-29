@@ -188,8 +188,7 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
         value = getattr(args, field)
         if not isinstance(value, str):
             raise GraphError("Batch manifest paths must be strings")
-        if "://" not in value and not value.startswith("file:"):
-            setattr(args, field, str(root / value))
+        setattr(args, field, _manifest_path(value, root))
     try:
         if measured:
             workflow = (
@@ -218,6 +217,15 @@ def _build_job(entry: object, root: Path) -> BatchEntry:
         raise GraphError(
             "Batch job timeout must be a positive finite number"
         ) from error
+
+
+def _manifest_path(value: str, root: Path) -> str:
+    if value.startswith("file:"):
+        path = local_path(value)
+        if path is not None and not path.is_absolute():
+            return "file:" + str(root / path)
+        return value
+    return value if "://" in value else str(root / value)
 
 
 __all__ = ["load_batch_manifest"]

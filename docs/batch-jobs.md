@@ -33,6 +33,23 @@ Relative media paths are resolved beside the manifest, even when the terminal
 is in a different directory. All jobs are validated before the first encode.
 Dry runs build commands without reading media or creating outputs.
 
+FFmpeg's `file:` prefix follows the same directory rule. The ready
+[archive-copy manifest](../examples/batches/archival-copies.json) reads
+`-camera.mkv` beside the JSON file, not beside the terminal. This prefix is
+useful when a filename starts with a dash. Copy the example beside that file:
+
+```console
+flowmpeg manifest archival-copies.json --dry-run --json
+flowmpeg manifest archival-copies.json
+```
+
+Its output is `camera-archive.mkv` in the same folder. Remuxing copies the
+encoded tracks without another lossy encode; it is not a size-reduction
+preset. `file:camera-archive.mkv` and `camera-archive.mkv` are also recognized
+as the same destination during the duplicate-output check. Absolute `file:`
+paths and remote HTTPS sources keep their original locations. This is
+FFmpeg's literal file protocol, not a browser URL with percent-encoded names.
+
 Supported commands are `transcode`, `shrink-video`, `trim`, `resize`,
 `extract-audio`, `remux`, `compress-audio`, `normalize-loudness`, `shrink-to-size`,
 and `shrink-hdr`, including

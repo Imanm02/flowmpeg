@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Resolve relative file-protocol paths beside saved batch manifests
 - Retry temporary source-download failures in CI without bypassing validation
 - Exercise keyboard, preset, folder, and submission flows in a real browser
 - Keep submission cancellation active across command changes and pending responses
