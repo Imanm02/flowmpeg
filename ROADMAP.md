@@ -412,7 +412,7 @@ release assets remain unchanged.
   detect aliases against plain output paths before running a job.
 - [x] Preserve display geometry and square pixels in mixed-source grids.
 - [ ] Keep valid audiogram waveforms visible on small output canvases.
-- [ ] Reset omitted optional fields when restoring a saved UI preset.
+- [x] Reset omitted optional fields when restoring a saved UI preset.
 - [ ] Reject stale preview responses after edits or command changes.
 - [ ] Preserve surrogateescaped filenames in saved UI job history.
 - [ ] Observe cancellation while FFprobe is running, and report a spent

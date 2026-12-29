@@ -294,9 +294,34 @@ starting a job.
 command. Loading that preset restores the form values. **Delete preset**
 removes the selected saved entry.
 
+Loading starts from the command's initial defaults, then applies the saved
+values. A blank optional field does not keep a value from your last edit.
+Explicit zero, false, empty lists, and **Clear** selections are restored too.
+The Advanced panel stays open if you had opened it.
+
+For repeated lecture extraction, choose **Extract Frames**, leave **Duration**
+blank, and save a preset named `Whole lecture`. Set **Duration** to `10` for a
+short trial. Loading `Whole lecture` clears that trial limit, so its preview
+has no `--duration` argument. Check the saved input and output paths before
+running the full extraction.
+
 Favorites, presets, and theme choice are stored in the browser's local
 storage. They stay on that browser profile and are not written to project
 files. Private browsing or cleared site data removes them.
+
+Browser storage belongs to the exact address, including its port. A default
+launch can choose a new port and therefore a different storage location. To
+reuse the same presets across launches, keep the browser profile and address
+the same and choose a fixed port:
+
+```console
+flowmpeg ui --port 8765
+```
+
+Use the address printed by that launch. `localhost` and `127.0.0.1` are
+different browser storage origins even when they reach the same local server.
+Export presets before changing ports or browser profiles. A portable local
+preferences store is still future work; it is not part of job history.
 
 A preset records values, not media. Moving a file can leave a saved path out
 of date, so preview it again before running.

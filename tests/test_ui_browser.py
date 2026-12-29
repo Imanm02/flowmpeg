@@ -141,13 +141,30 @@ def workbench(
 
 def _choose(page: Any, name: str) -> None:
     page.locator("#command-search").fill(name)
-    page.locator("#command-list .command-card").filter(has_text=name).first.click()
+    page.locator("#command-list .command-card").filter(
+        has=page.get_by_text(name, exact=True)
+    ).click()
     _expect(page.locator("#command-title")).to_have_text(name.replace("-", " ").title())
 
 
 def _fill_media(workbench: Workbench) -> None:
     workbench.page.locator("#field-source").fill(str(workbench.root / "lecture.mov"))
     workbench.page.locator("#field-output").fill(str(workbench.root / "review.mp4"))
+
+
+def _import_presets(page: Any, presets: list[dict[str, Any]]) -> None:
+    with page.expect_file_chooser() as chooser:
+        page.locator("#import-presets").click()
+    chooser.value.set_files(
+        {
+            "name": "presets.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(presets).encode(),
+        }
+    )
+    _expect(page.locator("#toast-region")).to_contain_text(
+        f"{len(presets)} presets imported"
+    )
 
 
 def _tab_to(page: Any, target: Any) -> None:
@@ -234,6 +251,145 @@ def test_bad_preset_import_keeps_existing_form(workbench: Workbench) -> None:
     _expect(page.locator("#field-source")).to_have_value(
         str(workbench.root / "lecture.mov")
     )
+    assert not workbench.calls
+
+
+def test_saved_preset_restores_blank_duration_before_preview(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "extract-frames")
+    page.locator("#field-source").fill(str(workbench.root / "lecture.mov"))
+    page.locator("#field-output").fill(str(workbench.root / "frame-%03d.jpg"))
+    page.once("dialog", lambda dialog: dialog.accept("Full lecture frames"))
+    page.locator("#save-preset").click()
+    _expect(page.locator("#toast-region")).to_contain_text("Preset saved")
+    preset_id = page.locator("#preset-select option").last.get_attribute("value")
+    assert preset_id
+    page.locator("#field-duration").fill("10")
+    page.locator("#field-width").fill("320")
+    page.locator("#field-image_format").select_option("png")
+    page.locator("#preset-select").select_option(preset_id)
+    _expect(page.locator("#field-duration")).to_have_value("")
+    _expect(page.locator("#field-width")).to_have_value("")
+    _expect(page.locator("#field-image_format")).to_have_value("jpg")
+    page.locator("#preview-button").click()
+    _expect(page.locator("#command-preview")).to_contain_text("extract-frames")
+    assert "--duration" not in page.locator("#command-preview").inner_text()
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("explicit_clears", [False, True])
+def test_preset_restores_defaults_and_explicit_clears(
+    workbench: Workbench, explicit_clears: bool
+) -> None:
+    page = workbench.page
+    _choose(page, "make-gif")
+    values: dict[str, Any] = {
+        "source": str(workbench.root / "lecture.mov"),
+        "output": str(workbench.root / "review.gif"),
+    }
+    if explicit_clears:
+        values.update(
+            start=0,
+            loop=0,
+            duration=None,
+            width=None,
+            progress=False,
+            overwrite=False,
+            ffmpeg="",
+        )
+    _import_presets(
+        page,
+        [{"id": "gif", "name": "GIF review", "command": "make-gif", "values": values}],
+    )
+    page.locator("#advanced-section summary").click()
+    for name, value in {
+        "start": "8",
+        "loop": "3",
+        "duration": "12",
+        "width": "320",
+    }.items():
+        page.locator(f"#field-{name}").fill(value)
+    page.locator("#field-ffmpeg").fill("alternate-ffmpeg")
+    page.locator('[name="progress"]').uncheck()
+    page.locator('[name="overwrite"]').check()
+    page.locator('[data-clear-for="duration"]').check()
+    page.locator('[data-clear-for="width"]').check()
+    page.locator("#preset-select").select_option("gif")
+    _expect(page.locator("#field-start")).to_have_value("0")
+    _expect(page.locator("#field-loop")).to_have_value("0")
+    _expect(page.locator("#field-duration")).to_have_value("5")
+    _expect(page.locator("#field-width")).to_have_value("480")
+    _expect(page.locator('[name="overwrite"]')).not_to_be_checked()
+    _expect(page.locator("#field-ffmpeg")).to_have_value(
+        "" if explicit_clears else "ffmpeg"
+    )
+    for name in ("duration", "width"):
+        clear = page.locator(f'[data-clear-for="{name}"]')
+        control = page.locator(f"#field-{name}")
+        if explicit_clears:
+            _expect(clear).to_be_checked()
+            _expect(control).to_be_disabled()
+        else:
+            _expect(clear).not_to_be_checked()
+            _expect(control).to_be_enabled()
+    if explicit_clears:
+        _expect(page.locator('[name="progress"]')).not_to_be_checked()
+    else:
+        _expect(page.locator('[name="progress"]')).to_be_checked()
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("sources", [[], ["one.wav", "two.wav"]])
+def test_preset_lists_and_choices_replace_stale_values(
+    workbench: Workbench, sources: list[str]
+) -> None:
+    page = workbench.page
+    _choose(page, "join-audio")
+    values: dict[str, Any] = {"sources": sources, "output": ""}
+    if sources:
+        values["codec"] = "flac"
+    _import_presets(
+        page,
+        [
+            {
+                "id": "audio",
+                "name": "Audio files",
+                "command": "join-audio",
+                "values": values,
+            }
+        ],
+    )
+    page.locator("#field-sources").fill("stale.wav")
+    page.locator("#field-output").fill("stale.wav")
+    page.locator("#field-codec").select_option("mp3")
+    page.locator("#preset-select").select_option("audio")
+    _expect(page.locator("#field-sources")).to_have_value("\n".join(sources))
+    _expect(page.locator("#field-output")).to_have_value("")
+    _expect(page.locator("#field-codec")).to_have_value("flac" if sources else "wav")
+    assert not workbench.calls
+
+
+def test_preset_keeps_explicit_zero_instead_of_a_nonzero_default(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "compress-video")
+    _import_presets(
+        page,
+        [
+            {
+                "id": "lossless",
+                "name": "Lossless review",
+                "command": "compress-video",
+                "values": {"crf": 0},
+            }
+        ],
+    )
+    page.locator("#field-crf").fill("27")
+    page.locator("#preset-select").select_option("lossless")
+    _expect(page.locator("#field-crf")).to_have_value("0")
     assert not workbench.calls
 
 

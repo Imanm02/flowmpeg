@@ -321,9 +321,12 @@ elements.presetFile.addEventListener("change", async () => {
 });
 
 function applyFormValues(values) {
+  const advancedOpen = elements.advancedSection.open;
+  renderForm(state.selectedCommand);
+  elements.advancedSection.open = advancedOpen;
   for (const field of state.selectedCommand.fields) {
     const control = elements.form.elements.namedItem(field.name);
-    if (!control || !(field.name in values)) {
+    if (!control || !Object.prototype.hasOwnProperty.call(values, field.name)) {
       continue;
     }
     const value = values[field.name];
