@@ -316,6 +316,12 @@ These are HTTP transfer limits, not encoding limits: a complete request can
 start a long-running local job. The server rejects duplicate Content-Length
 headers and Transfer-Encoding rather than guessing where a request ends.
 
+Submitted JSON is capped at 1 MiB and 64 nested objects/arrays. A deeply
+nested request receives HTTP 400 with a validation message, does not queue a
+job, and does not stop the server. Brackets inside a filename or caption
+string do not count as nesting. If a custom local client hits this limit,
+correct its request structure rather than increasing the media job timeout.
+
 List entries and path fields are values, not command fragments. A value that
 starts with `-` is rejected before preview or job submission so it cannot
 enable an option such as overwrite. For a literal local filename beginning

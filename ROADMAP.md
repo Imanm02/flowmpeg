@@ -313,7 +313,7 @@ Useful next work, separate from those bugs:
 - [x] Escape literal filter values through both FFmpeg parser layers, without
   losing colons, apostrophes, backslashes, or edge whitespace.
 - [x] Reject Windows drive-qualified UI folder names before filesystem access.
-- [ ] Bound JSON nesting and return validation errors for deep UI requests.
+- [x] Bound JSON nesting and return validation errors for deep UI requests.
 - [ ] Keep UI JSON responses valid for escaped Unicode and POSIX filenames
   containing undecodable bytes.
 - [ ] Check cancellation before adaptive-stream audio probing and share the
