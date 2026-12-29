@@ -1147,7 +1147,9 @@ def test_burn_subtitles_escapes_windows_filter_paths() -> None:
         "captioned.mp4",
     )
 
-    assert "filename=C\\\\\\:/Media Files/captions.srt" in (plan.filter_graph() or "")
+    assert "filename=C\\\\:/Media\\\\\\ Files/captions.srt" in (
+        plan.filter_graph() or ""
+    )
 
 
 def test_image_sequence_uses_input_frame_rate() -> None:

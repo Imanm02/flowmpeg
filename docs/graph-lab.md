@@ -96,3 +96,41 @@ print(plan.command())
 
 Optional streams can be mapped directly. They cannot feed an audio filter,
 because a filter input must exist when FFmpeg builds the graph.
+
+## Put a literal review label on a clip
+
+Pass text as ordinary Python strings. Flowmpeg quotes option values through
+FFmpeg's option and filter-graph parsers; do not pre-escape punctuation:
+
+```python
+from flowmpeg import input, output
+
+video = input("lesson.mp4").video().filter(
+    "drawtext",
+    text="Review at 09:30: Editor's cut [one]",
+    expansion="none",
+    fontcolor="white",
+    fontsize=32,
+    x=24,
+    y=24,
+)
+plan = output(video, to="review-label.mp4", args=("-c:v", "libx264"))
+print(plan.command())
+```
+
+The output has the label at the top left and no audio, because this graph
+maps only video. It needs an FFmpeg build with `drawtext` and an available
+font. `expansion="none"` disables drawtext's own percent expansion, which is
+separate from graph quoting. Colons, apostrophes, backslashes, and edge
+whitespace reach the filter unchanged.
+
+Subtitle filenames follow the same rule. For a client review folder:
+
+```console
+flowmpeg burn-subtitles lesson.mp4 "Client [review], one/Editor's captions.srt" -o lesson-captioned.mp4
+```
+
+Input: a video and its existing SRT file. Output: video with visible captions,
+with the source's first audio track when present. This command requires the
+libass-backed subtitles filter. Quotes in the terminal command group a path
+containing spaces; the Python API takes the path without shell quotes.

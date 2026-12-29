@@ -54,7 +54,7 @@ def test_audio_mix_compiles_gains_and_weights() -> None:
     assert graph == (
         "[1:a:0]volume=volume=-12dB[a0];"
         "[0:a:0][a0]amix=inputs=2:duration=first:"
-        "dropout_transition=0:normalize=1:weights=1 0.25[a1]"
+        "dropout_transition=0:normalize=1:weights=1\\\\\\ 0.25[a1]"
     )
 
 

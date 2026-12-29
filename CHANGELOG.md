@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preserve punctuation and whitespace through both filter parsing layers
 - Restrict crop analysis and skipped warm-up frames to the requested time range
 
 ## 0.2.0a3

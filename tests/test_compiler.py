@@ -131,7 +131,25 @@ def test_multi_input_filter_compiles_in_stream_order() -> None:
 
 
 def test_filter_values_escape_graph_separators() -> None:
-    assert serialize_filter_value(r"a:b,c;[x]'\tail") == (r"a\:b\,c\;\[x\]\'\\tail")
+    assert serialize_filter_value(r"a:b,c;[x]'\tail") == (
+        r"a\\:b\,c\;\[x\]\\\'\\\\tail"
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (":", "\\" * 2 + ":"),
+        ("'", "\\" * 3 + "'"),
+        ("\\", "\\" * 4),
+        (",;[]", r"\,\;\[\]"),
+        (" ", "\\" * 3 + " "),
+        ("\t\r\n", "\\" * 3 + "\t" + "\\" * 3 + "\r" + "\\" * 3 + "\n"),
+    ],
+)
+def test_filter_values_preserve_both_parser_layers(value: str, expected: str) -> None:
+    assert serialize_filter_value(value) == expected
+    assert serialize_filter_value(expr(value)) == expected
 
 
 def test_overwrite_returns_a_new_plan() -> None:

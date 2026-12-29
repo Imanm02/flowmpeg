@@ -2897,12 +2897,7 @@ def _subtitle_filter_path(value: Pathish) -> str:
     text = _path_text("Subtitle", value)
     if os.name == "nt" or re.match(r"^[A-Za-z]:[\\/]", text) or text.startswith("\\\\"):
         text = text.replace("\\", "/")
-    escaped: list[str] = []
-    for character in text:
-        if character in "\\':,;[]":
-            escaped.append("\\")
-        escaped.append(character)
-    return "".join(escaped)
+    return text
 
 
 def _set_overwrite(plan: Plan, overwrite: bool) -> Plan:

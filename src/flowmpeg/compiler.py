@@ -84,7 +84,7 @@ def compile_plan(
 
 
 def serialize_filter_value(value: FilterValue) -> str:
-    """Serialize and escape one FFmpeg filter value."""
+    """Serialize one value through FFmpeg's option and graph parsers."""
 
     if isinstance(value, bool):
         return "1" if value else "0"
@@ -97,12 +97,14 @@ def serialize_filter_value(value: FilterValue) -> str:
     if isinstance(value, Expression):
         value = value.value
 
-    escaped: list[str] = []
-    for character in value:
-        if character in "\\':,;[]":
-            escaped.append("\\")
-        escaped.append(character)
-    return "".join(escaped)
+    option_value = _escape_filter_text(value, "\\': \t\r\n")
+    return _escape_filter_text(option_value, "\\'[],; \t\r\n")
+
+
+def _escape_filter_text(value: str, special: str) -> str:
+    return "".join(
+        ("\\" if character in special else "") + character for character in value
+    )
 
 
 def _topological_filters(graph: MediaGraph) -> tuple[FilterNode, ...]:

@@ -310,7 +310,7 @@ Useful next work, separate from those bugs:
   filter warm-up frames, instead of counting excluded opening frames.
 - [ ] Preserve non-square-pixel display geometry when fitting a canvas,
   normalizing joined clips, or making contact sheets.
-- [ ] Escape literal filter values through both FFmpeg parser layers, without
+- [x] Escape literal filter values through both FFmpeg parser layers, without
   losing colons, apostrophes, backslashes, or edge whitespace.
 - [ ] Reject Windows drive-qualified UI folder names before filesystem access.
 - [ ] Bound JSON nesting and return validation errors for deep UI requests.
