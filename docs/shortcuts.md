@@ -1553,6 +1553,28 @@ ff.podcast_audiogram(
 ).run()
 ```
 
+### Make a tiny voice-note preview
+
+```python
+ff.podcast_audiogram("voice-note.wav", "cover.png", "voice-preview.mp4", width=128, height=96, wave_width=128, wave_height=48, frame_rate=10).run()
+```
+
+The same job from a terminal:
+
+```console
+flowmpeg audiogram voice-note.wav cover.png --width 128 --height 96 --wave-width 128 --wave-height 48 --frame-rate 10 -o voice-preview.mp4
+```
+
+Output: a 128 by 96 MP4, ten frames per second, with the voice recording and a
+128 by 48 waveform. The cover remains the background. The waveform is
+centered horizontally and starts at the top edge in this small canvas.
+
+Larger canvases keep an 80-pixel bottom inset. If that inset would put the
+waveform above the canvas, its vertical position stops at zero instead. The
+waveform must still fit inside the chosen width and height; oversized values
+are rejected. Quiet audio and waveform startup can produce blank frames, so
+inspect an active part of the recording rather than only its first frame.
+
 ### Remove metadata and chapters
 
 Silent video also works here without a special flag. The default audio map is

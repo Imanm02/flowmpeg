@@ -411,7 +411,7 @@ release assets remain unchanged.
 - [x] Resolve relative `file:` inputs and outputs beside their manifest, and
   detect aliases against plain output paths before running a job.
 - [x] Preserve display geometry and square pixels in mixed-source grids.
-- [ ] Keep valid audiogram waveforms visible on small output canvases.
+- [x] Keep valid audiogram waveforms visible on small output canvases.
 - [x] Reset omitted optional fields when restoring a saved UI preset.
 - [ ] Reject stale preview responses after edits or command changes.
 - [ ] Preserve surrogateescaped filenames in saved UI job history.

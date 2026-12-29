@@ -2408,7 +2408,7 @@ def podcast_audiogram(
         picture,
         wave,
         x=expr("(W-w)/2"),
-        y=expr("H-h-80"),
+        y=expr("max(0,H-h-80)"),
         shortest=True,
     )
     return _web_plan(

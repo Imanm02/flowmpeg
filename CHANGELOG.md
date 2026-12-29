@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep audiogram waveforms inside compact output canvases
 - Cancel running probes and distinguish shared deadline expiry from probe limits
 - Restore omitted preset fields from defaults instead of retaining previous edits
 - Fit grid sources by displayed shape instead of stretching or inheriting pixel ratios
