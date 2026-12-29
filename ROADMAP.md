@@ -433,6 +433,40 @@ release assets remain unchanged.
 - [ ] Expose explicit grid fit, crop, and stretch policies while keeping
   display-preserving letterboxing as the default.
 
+### Verification
+
+The [post-follow-up CI run](https://github.com/Imanm02/flowmpeg/actions/runs/52602450727)
+passed all 13 jobs on code snapshot
+`6bd0b68c91d13f2978ad68e6452979e4830dbf65`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,326 passed, three platform-related skips, 90.60 percent coverage |
+| Real-browser interactions | 25 cases passed locally and in Linux CI |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 128 integration cases with two optional-capability skips |
+
+Local skips remain the two Windows symlink-permission cases and one POSIX-only
+filename case. The source profiles still omit libvmaf and libsvtav1; the local
+full suite exercised those capabilities. Typing passed for Windows and Linux
+targets using the existing isolated source build of mypy. No application-control
+settings changed. Lint, formatting, expanded text scans, generated references,
+lockfile validation, and an isolated local wheel install passed.
+
+Ready examples cover [archive manifests with file-protocol paths](docs/batch-jobs.md#save-a-repeatable-batch),
+[mixed tape and phone grids](docs/shortcuts.md#compare-a-tape-capture-with-a-vertical-phone-clip),
+[tiny voice-note audiograms](docs/shortcuts.md#make-a-tiny-voice-note-preview),
+[cancellable imports](docs/examples.md#let-a-cancel-button-stop-a-slow-inspection),
+and [lecture black-range review](docs/analysis.md#long-recordings-and-resource-limits).
+The [UI guide](docs/ui.md) explains preset restoration, stale-preview handling,
+filename-safe history, and the fixed-port workaround for browser preferences.
+
+Eight confirmed bugs in this review are fixed. Six items above remain open,
+including pixel-exact crops and the longer-term process-ownership work. These
+are development changes on `main`, not a new published release. Earlier alpha
+assets are unchanged. This review added no paid service or CI job group.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.
