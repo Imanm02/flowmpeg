@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flowmpeg.diagnostics import redact_text
-from flowmpeg.errors import GraphError
+from flowmpeg.errors import GraphError, JobTimeoutError
 from flowmpeg.model import MediaGraph, StreamRef
 from flowmpeg.pathing import local_path, same_destination
 from flowmpeg.streams import Stream
@@ -286,14 +287,30 @@ class Plan:
     ) -> RunResult:
         """Run this plan with the synchronous process runner."""
 
-        from flowmpeg.runner import _raise_cancelled, run
+        from flowmpeg.runner import (
+            _raise_cancelled,
+            _require_positive_finite,
+            _validate_run_controls,
+            run,
+        )
 
-        if cancelled is not None and not callable(cancelled):
-            raise ValueError("Cancellation predicate must be callable")
+        _validate_run_controls(
+            cancelled,
+            on_progress,
+            expected_duration,
+            timeout,
+            progress_interval,
+            stderr_limit,
+            termination_grace,
+        )
+        if probe_timeout is not None:
+            _require_positive_finite("Probe timeout", probe_timeout)
+        started = time.monotonic()
         _raise_cancelled(cancelled)
         if cwd is not None and os.fspath(cwd) == "":
             raise ValueError("Working directory cannot be empty")
         self.validate(cwd=cwd)
+        _remaining_plan_timeout(started, timeout)
         selected = self
         if self.missing_audio_fallback is not None:
             from flowmpeg.probe import probe
@@ -301,12 +318,23 @@ class Plan:
             has_audio = True
             for source in self.audio_probe_sources:
                 _raise_cancelled(cancelled)
+                remaining = _remaining_plan_timeout(started, timeout)
+                limit = (
+                    remaining
+                    if probe_timeout is None
+                    else (
+                        probe_timeout
+                        if remaining is None
+                        else min(probe_timeout, remaining)
+                    )
+                )
                 audio_streams = probe(
                     _inspection_path(source, cwd),
                     ffprobe=ffprobe,
-                    timeout=probe_timeout,
+                    timeout=limit,
                 ).audio_streams
                 _raise_cancelled(cancelled)
+                _remaining_plan_timeout(started, timeout)
                 if not audio_streams:
                     has_audio = False
                     break
@@ -319,18 +347,31 @@ class Plan:
                 if has_audio
                 else self.missing_audio_fallback
             )
-        return run(
+        _raise_cancelled(cancelled)
+        result = run(
             selected,
             ffmpeg=ffmpeg,
             cwd=cwd,
             cancelled=cancelled,
             on_progress=on_progress,
             expected_duration=expected_duration,
-            timeout=timeout,
+            timeout=_remaining_plan_timeout(started, timeout),
             progress_interval=progress_interval,
             stderr_limit=stderr_limit,
             termination_grace=termination_grace,
         )
+        _raise_cancelled(cancelled)
+        _remaining_plan_timeout(started, timeout)
+        return replace(result, elapsed=time.monotonic() - started)
+
+
+def _remaining_plan_timeout(started: float, timeout: float | None) -> float | None:
+    if timeout is None:
+        return None
+    remaining = timeout - (time.monotonic() - started)
+    if remaining <= 0:
+        raise JobTimeoutError("Media plan timed out")
+    return remaining
 
 
 def output(

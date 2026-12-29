@@ -364,7 +364,7 @@ published 0.2.0a3 wheel or source archive. Earlier release assets are unchanged.
   Keep this separate from the existing HTTP and asset tests.
 - [ ] Extend saved measured batches to two-pass loudness normalization, with
   its first-pass measurements and per-stage failure results.
-- [ ] Share one deadline across automatic-audio probes and encoding in
+- [x] Share one deadline across automatic-audio probes and encoding in
   ordinary plans, as measured workflows now do.
 - [ ] Bound runner protocol line reads and per-record raw fields. Queue and
   retained-log limits do not cap a line iterator's temporary allocation.

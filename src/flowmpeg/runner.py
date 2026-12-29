@@ -60,22 +60,16 @@ def run(
 ) -> RunResult:
     """Run a plan and report machine-readable FFmpeg progress."""
 
-    if expected_duration is not None:
-        _require_positive_finite("Expected duration", expected_duration)
-    if cancelled is not None and not callable(cancelled):
-        raise ValueError("Cancellation predicate must be callable")
-    if timeout is not None:
-        _require_positive_finite("Timeout", timeout)
-    _require_positive_finite("Progress interval", progress_interval)
-    if isinstance(stderr_limit, bool) or not isinstance(stderr_limit, int):
-        raise ValueError("Stderr limit must be a positive integer")
-    if stderr_limit <= 0:
-        raise ValueError("Stderr limit must be a positive integer")
-    _require_nonnegative_finite("Termination grace", termination_grace)
-    if termination_grace > threading.TIMEOUT_MAX:
-        raise ValueError(
-            f"Termination grace cannot exceed {threading.TIMEOUT_MAX:g} seconds"
-        )
+    _validate_run_controls(
+        cancelled,
+        on_progress,
+        expected_duration,
+        timeout,
+        progress_interval,
+        stderr_limit,
+        termination_grace,
+    )
+    started = time.monotonic()
     working_directory = None if cwd is None else os.fspath(cwd)
     if working_directory == "":
         raise ValueError("Working directory cannot be empty")
@@ -95,6 +89,8 @@ def run(
     )
     command = display_argv(argv)
     popen_options = popen_group_options()
+    _raise_cancelled(cancelled)
+    _raise_timeout(timeout, started)
 
     try:
         process = subprocess.Popen(
@@ -154,7 +150,6 @@ def run(
         name="flowmpeg-stderr",
         daemon=True,
     )
-    started = time.monotonic()
     last_progress: Progress | None = None
     progress_started = False
     stderr_started = False
@@ -319,6 +314,37 @@ def _raise_cancelled(cancelled: Callable[[], bool] | None) -> None:
 def _require_positive_finite(name: str, value: float) -> None:
     if not _is_finite_number(value) or value <= 0:
         raise ValueError(f"{name} must be positive and finite")
+
+
+def _validate_run_controls(
+    cancelled: Callable[[], bool] | None,
+    on_progress: Callable[[Progress], None] | None,
+    expected_duration: float | None,
+    timeout: float | None,
+    progress_interval: float,
+    stderr_limit: int,
+    termination_grace: float,
+) -> None:
+    if expected_duration is not None:
+        _require_positive_finite("Expected duration", expected_duration)
+    if cancelled is not None and not callable(cancelled):
+        raise ValueError("Cancellation predicate must be callable")
+    if on_progress is not None and not callable(on_progress):
+        raise ValueError("Progress callback must be callable")
+    if timeout is not None:
+        _require_positive_finite("Timeout", timeout)
+    _require_positive_finite("Progress interval", progress_interval)
+    if (
+        isinstance(stderr_limit, bool)
+        or not isinstance(stderr_limit, int)
+        or stderr_limit <= 0
+    ):
+        raise ValueError("Stderr limit must be a positive integer")
+    _require_nonnegative_finite("Termination grace", termination_grace)
+    if termination_grace > threading.TIMEOUT_MAX:
+        raise ValueError(
+            f"Termination grace cannot exceed {threading.TIMEOUT_MAX:g} seconds"
+        )
 
 
 def _require_nonnegative_finite(name: str, value: float) -> None:

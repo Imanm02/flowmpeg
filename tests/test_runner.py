@@ -370,7 +370,7 @@ def test_runner_stops_process_after_cancellation(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    checks = 0
+    process_started = False
     stopped = False
 
     class RunningProcess:
@@ -384,9 +384,12 @@ def test_runner_stops_process_after_cancellation(
     process = RunningProcess()
 
     def cancelled() -> bool:
-        nonlocal checks
-        checks += 1
-        return checks >= 3
+        return process_started
+
+    def start(*args: object, **kwargs: object) -> RunningProcess:
+        nonlocal process_started
+        process_started = True
+        return process
 
     def stop(*args: object) -> bool:
         nonlocal stopped
@@ -394,7 +397,7 @@ def test_runner_stops_process_after_cancellation(
         stopped = True
         return True
 
-    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(subprocess, "Popen", start)
     monkeypatch.setattr("flowmpeg.runner.stop_process_tree", stop)
     plan = output(input("movie.mp4").video(), to=tmp_path / "copy.mp4")
 

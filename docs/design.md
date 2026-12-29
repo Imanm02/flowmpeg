@@ -119,6 +119,27 @@ cancelled before startup does not inspect its media or launch FFmpeg. An
 in-progress probe is still limited by the supplied probe timeout; cancellation
 is checked again when it returns.
 
+An ordinary plan shares one `timeout` budget across validation, every automatic
+audio probe, and encoding. Each probe is limited to the smaller of
+`probe_timeout` and the remaining budget. An exhausted probe budget prevents
+the encoder from starting. `RunResult.elapsed` includes those audio checks.
+With `timeout=None`, the whole-job deadline is disabled but the default
+ten-second per-probe limit still applies.
+
+For two camera clips that may be silent:
+
+```python
+from flowmpeg import shortcuts as ff
+
+plan = ff.join_normalized(("camera-one.mp4", "camera-two.mp4"), "review.mp4")
+plan.run(timeout=300, probe_timeout=5)
+```
+
+If both probes consume four seconds, encoding has about 292 seconds left,
+not another 300 seconds. A silent input selects the video-only fallback and
+ends further audio probing. This time limit does not change the output's
+duration, and ordinary plans do not roll back output bytes after cancellation.
+
 ## Probe model
 
 The common `probe()` path converts FFprobe JSON into frozen container and stream
