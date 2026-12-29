@@ -318,8 +318,10 @@ Useful next work, separate from those bugs:
   containing undecodable bytes.
 - [ ] Check cancellation before adaptive-stream audio probing and share the
   workflow timeout between that probe and encoding.
-- [ ] Reject integer controls that overflow floating-point runner operations
-  before starting a subprocess or its progress reader.
+- [x] Reject integer controls that overflow floating-point runner operations
+  and cleanup waits beyond the platform limit before starting a subprocess.
+- [ ] Tolerate malformed progress fields and propagate reader errors instead
+  of reporting success after a progress thread has failed.
 
 ### Useful next work
 
@@ -329,6 +331,10 @@ Useful next work, separate from those bugs:
 - [ ] Add automated real-browser interaction coverage for keyboard-only form
   editing, preset import, folder creation, and cancellation during submission.
   Keep this separate from the existing HTTP and asset tests.
+- [ ] Extend saved measured batches to two-pass loudness normalization, with
+  its first-pass measurements and per-stage failure results.
+- [ ] Share one deadline across automatic-audio probes and encoding in
+  ordinary plans, as measured workflows now do.
 
 ## Release gates
 

@@ -72,6 +72,10 @@ def run(
     if stderr_limit <= 0:
         raise ValueError("Stderr limit must be a positive integer")
     _require_nonnegative_finite("Termination grace", termination_grace)
+    if termination_grace > threading.TIMEOUT_MAX:
+        raise ValueError(
+            f"Termination grace cannot exceed {threading.TIMEOUT_MAX:g} seconds"
+        )
     working_directory = None if cwd is None else os.fspath(cwd)
     if working_directory == "":
         raise ValueError("Working directory cannot be empty")
@@ -314,7 +318,10 @@ def _require_nonnegative_finite(name: str, value: float) -> None:
 def _is_finite_number(value: object) -> bool:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return False
-    return not isinstance(value, float) or math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _read_stderr(stream: TextIO, tail: _TextTail) -> None:

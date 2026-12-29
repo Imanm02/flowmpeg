@@ -300,3 +300,22 @@ except ExecutionError as error:
 
 The CLI prints one bounded reason line. Python callers can inspect the bounded
 stderr tail stored on `ExecutionError` when they need more detail.
+
+## Keep run controls in seconds
+
+For a two-minute recording, a five-minute encode allowance and one-second
+progress interval might be appropriate:
+
+```python
+from flowmpeg import shortcuts as ff
+
+plan = ff.transcode("meeting.mov", "meeting-review.mp4")
+plan.run(expected_duration=120, timeout=300, progress_interval=1, termination_grace=2)
+```
+
+`expected_duration` estimates progress; it does not trim the recording.
+`timeout` limits execution time. `termination_grace` controls cleanup waits
+after stopping a job, not the length of the output. Normal integer seconds
+are accepted. Numbers too large for floating-point operations, nonfinite
+values, and cleanup waits beyond the platform's thread timeout limit raise
+`ValueError` before FFmpeg starts. Do not pass file byte counts as time values.
