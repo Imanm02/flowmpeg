@@ -527,6 +527,21 @@ flowmpeg detect-crop tape.mp4 --limit 32 --round 4 --skip-frames 5
 flowmpeg suggest-crop multi-angle.mkv --track 1 --duration 20 --json
 ```
 
+Only frames inside the selected input window reach crop detection. Skipped
+warm-up frames are counted from that window, not from the start of the file.
+This matters for recordings that open with letterboxed titles and switch to
+full-frame camera footage:
+
+```console
+flowmpeg crop-report conference.mkv --start 120 --duration 20 --skip-frames 5 --json
+```
+
+For a 1920x1080 recording whose first 15 seconds contain 140-pixel top and
+bottom bars, but whose selected camera segment fills the frame, the expected
+recommendation is `crop=1920:1080:0:0`. The opening `1920:800` title rectangle
+must not influence that result. A range beyond the last decoded frame returns
+zero samples and no recommendation. There is no assumed fallback crop.
+
 | Option | Purpose |
 |---|---|
 | `--limit` | Pixel level at or below which a border pixel counts as black |

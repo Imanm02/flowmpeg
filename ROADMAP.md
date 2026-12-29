@@ -302,6 +302,34 @@ Useful next work, separate from those bugs:
   keep earlier tagged assets unchanged. See the
   [0.2.0a3 release checks](docs/release-checks.md).
 
+## Post-alpha 0.2.0a3 review
+
+### Confirmed bugs
+
+- [x] Restrict crop detection to the requested input time window, including
+  filter warm-up frames, instead of counting excluded opening frames.
+- [ ] Preserve non-square-pixel display geometry when fitting a canvas,
+  normalizing joined clips, or making contact sheets.
+- [ ] Escape literal filter values through both FFmpeg parser layers, without
+  losing colons, apostrophes, backslashes, or edge whitespace.
+- [ ] Reject Windows drive-qualified UI folder names before filesystem access.
+- [ ] Bound JSON nesting and return validation errors for deep UI requests.
+- [ ] Keep UI JSON responses valid for escaped Unicode and POSIX filenames
+  containing undecodable bytes.
+- [ ] Check cancellation before adaptive-stream audio probing and share the
+  workflow timeout between that probe and encoding.
+- [ ] Reject integer controls that overflow floating-point runner operations
+  before starting a subprocess or its progress reader.
+
+### Useful next work
+
+- [ ] Add explicit saved-manifest dependencies so a failed prerequisite can
+  skip dependent jobs with a causal report rather than a missing-file error.
+  Keep independent jobs eligible for `--continue-on-error`.
+- [ ] Add automated real-browser interaction coverage for keyboard-only form
+  editing, preset import, folder creation, and cancellation during submission.
+  Keep this separate from the existing HTTP and asset tests.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.

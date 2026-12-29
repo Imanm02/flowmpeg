@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Restrict crop analysis and skipped warm-up frames to the requested time range
+
 ## 0.2.0a3
 
 - Prevent encoder lookahead from extending short still-image audio videos

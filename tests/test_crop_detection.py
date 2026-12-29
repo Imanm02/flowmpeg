@@ -65,6 +65,8 @@ def test_detect_crop_ranks_repeated_rectangles(
     assert "cropdetect=limit=20:round=4:skip=3:reset=0" in started[0]
     assert started[0][started[0].index("-ss") + 1] == "10"
     assert started[0][started[0].index("-t") + 1] == "20"
+    assert started[0].index("-ss") < started[0].index("-i")
+    assert started[0].index("-t") < started[0].index("-i")
 
 
 def test_crop_parser_ignores_invalid_rectangles_and_breaks_ties_by_area() -> None:
@@ -139,3 +141,68 @@ def test_detect_crop_runs_on_generated_video(tmp_path: Path) -> None:
     assert result.recommended.x == 20
     assert result.recommended.y == 10
     assert result.agreement == 1
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("codec", ["ffv1", "libx264"])
+@pytest.mark.parametrize(
+    ("start", "duration", "skip_frames", "width", "samples"),
+    [
+        (None, 1, 0, 32, 5),
+        (2, 1, 0, 64, 5),
+        (2, 1, 2, 64, 3),
+        (2, None, 0, 64, 10),
+        (10, 1, 0, None, 0),
+    ],
+)
+def test_crop_sampling_uses_only_the_requested_window(
+    tmp_path: Path,
+    codec: str,
+    start: float | None,
+    duration: float | None,
+    skip_frames: int,
+    width: int | None,
+    samples: int,
+) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is required")
+    source = tmp_path / "changing-borders.mkv"
+    subprocess.run(
+        (
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=32x32:r=5:d=2,pad=64:64:16:16:black[a];"
+            "color=c=white:s=64x64:r=5:d=2[b];[a][b]concat=n=2:v=1:a=0",
+            "-c:v",
+            codec,
+            str(source),
+        ),
+        check=True,
+        capture_output=True,
+        timeout=15,
+    )
+
+    report = detect_crop(
+        source,
+        ffmpeg=ffmpeg,
+        start=start,
+        duration=duration,
+        skip_frames=skip_frames,
+        timeout=10,
+    )
+
+    assert report.start == start and report.duration == duration
+    assert report.sample_count == samples
+    if width is None:
+        assert report.recommended is None and report.agreement is None
+    else:
+        assert len(report.candidates) == 1
+        assert report.recommended is not None
+        assert report.recommended.width == report.recommended.height == width
+        assert report.recommended.x == report.recommended.y == (64 - width) // 2
+        assert report.agreement == 1

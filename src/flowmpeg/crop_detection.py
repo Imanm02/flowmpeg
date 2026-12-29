@@ -118,13 +118,12 @@ def detect_crop(
         "-hide_banner",
         "-nostdin",
         "-nostats",
-        "-i",
-        source_text,
     ]
     if start is not None:
         argv_parts.extend(("-ss", f"{float(start):g}"))
     if duration is not None:
         argv_parts.extend(("-t", f"{float(duration):g}"))
+    argv_parts.extend(("-i", source_text))
     argv_parts.extend(
         (
             "-map",
