@@ -1,3 +1,4 @@
+import importlib
 import shutil
 import subprocess
 from math import inf, nan
@@ -182,7 +183,11 @@ def test_probe_failure_keeps_bounded_stderr(
         stdout="",
         stderr="first failure\n" + "x" * 9_000,
     )
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: completed)
+    monkeypatch.setattr(
+        importlib.import_module("flowmpeg.probe"),
+        "capture_text",
+        lambda *args, **kwargs: completed,
+    )
 
     with pytest.raises(ProbeError) as captured:
         probe_raw("input.mp4")
@@ -202,7 +207,11 @@ def test_probe_failure_redacts_before_bounding(
         stdout="",
         stderr=("https://media.example/video?token=" + "x" * 9_000 + "hidden-value\n"),
     )
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: completed)
+    monkeypatch.setattr(
+        importlib.import_module("flowmpeg.probe"),
+        "capture_text",
+        lambda *args, **kwargs: completed,
+    )
 
     with pytest.raises(ProbeError) as captured:
         probe_raw("input.mp4")
@@ -222,7 +231,7 @@ def test_unusable_probe_binary_has_specific_error(
     def deny_start(*args: object, **kwargs: object) -> None:
         raise PermissionError("denied")
 
-    monkeypatch.setattr(subprocess, "run", deny_start)
+    monkeypatch.setattr(subprocess, "Popen", deny_start)
 
     with pytest.raises(BinaryUnusableError, match="could not be started"):
         probe_raw("sample.mp4", ffprobe="blocked-ffprobe")

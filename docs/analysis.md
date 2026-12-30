@@ -68,6 +68,20 @@ the candidates before cutting them out.
 
 ## Choose the report
 
+For a camera-import batch with untrusted or damaged metadata, `probe` uses an
+8 MiB JSON budget and a 128 KiB diagnostic budget. A process that keeps
+printing past either budget is stopped, even without a timeout. Deep JSON
+and oversized integer literals produce `ProbeError` instead of a recursion
+failure or partial media information. For example:
+
+```console
+flowmpeg probe camera.mov --timeout 15 --json
+```
+
+Success returns the normal report. A resource-limit failure is an inspection
+failure, not evidence that the clip has no streams. Keep the original file
+and inspect its metadata with a trusted local tool before retrying a batch.
+
 | Question | Command | Result |
 |---|---|---|
 | What streams and codecs are present? | `probe` | Typed container and stream fields |

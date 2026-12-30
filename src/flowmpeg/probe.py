@@ -6,21 +6,23 @@ import json
 import math
 import os
 import subprocess
-import time
-import warnings
 from collections.abc import Callable, Mapping
-from contextlib import suppress
 from dataclasses import dataclass
 from typing import cast
 
+from flowmpeg.capture import capture_text
 from flowmpeg.diagnostics import display_argv, redact_text
 from flowmpeg.errors import (
+    AnalysisLimitError,
     BinaryNotFoundError,
-    BinaryUnusableError,
     JobCancelledError,
+    JobTimeoutError,
     ProbeError,
 )
-from flowmpeg.processes import popen_group_options, stop_process_tree
+
+MAX_PROBE_BYTES = 8_388_608
+MAX_PROBE_STDERR_BYTES = 131_072
+MAX_PROBE_DEPTH = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,11 +201,24 @@ def probe_raw(
         source_text,
     )
     _check_probe_cancelled(cancelled)
-    completed = (
-        _run_uncancellable_probe(argv, timeout)
-        if cancelled is None
-        else _run_cancellable_probe(argv, timeout, cancelled)
-    )
+    try:
+        completed = capture_text(
+            argv,
+            tool="ffprobe",
+            activity="inspection",
+            timeout=timeout,
+            cancelled=cancelled,
+            stdout_limit=MAX_PROBE_BYTES,
+            stderr_limit=MAX_PROBE_STDERR_BYTES,
+        )
+    except JobTimeoutError:
+        if timeout is None:
+            raise
+        raise ProbeError(
+            f"FFprobe timed out: {display_argv(argv)}"
+        ) from subprocess.TimeoutExpired(argv, timeout)
+    except AnalysisLimitError as error:
+        raise ProbeError(str(error), command=display_argv(argv)) from error
 
     if completed.returncode != 0:
         stderr = redact_text(completed.stderr)[-8_000:].strip()
@@ -216,8 +231,9 @@ def probe_raw(
         )
 
     try:
-        value = json.loads(completed.stdout)
-    except json.JSONDecodeError as error:
+        _check_json_structure(completed.stdout)
+        value = json.loads(completed.stdout, parse_int=_probe_integer)
+    except (ValueError, RecursionError) as error:
         raise ProbeError("FFprobe returned invalid JSON") from error
     if not isinstance(value, dict):
         raise ProbeError("FFprobe returned a non-object JSON value")
@@ -229,98 +245,33 @@ def _check_probe_cancelled(cancelled: Callable[[], bool] | None) -> None:
         raise JobCancelledError("FFprobe inspection was cancelled")
 
 
-def _run_uncancellable_probe(
-    argv: tuple[str, ...], timeout: float | None
-) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-    except FileNotFoundError as error:
-        raise BinaryNotFoundError(
-            f"FFprobe was not found: {argv[0]}", tool="ffprobe"
-        ) from error
-    except OSError as error:
-        raise BinaryUnusableError(
-            f"FFprobe could not be started: {argv[0]}", tool="ffprobe"
-        ) from error
-    except subprocess.TimeoutExpired as error:
-        raise ProbeError(f"FFprobe timed out: {display_argv(argv)}") from error
+def _check_json_structure(text: str) -> None:
+    if len(text.encode("utf-8", errors="surrogatepass")) > MAX_PROBE_BYTES:
+        raise ProbeError("FFprobe JSON exceeds its byte limit")
+    depth = 0
+    quoted = escaped = False
+    for character in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                quoted = False
+        elif character == '"':
+            quoted = True
+        elif character in "[{":
+            depth += 1
+            if depth > MAX_PROBE_DEPTH:
+                raise ProbeError("FFprobe JSON exceeds its nesting limit")
+        elif character in "]}":
+            depth -= 1
 
 
-def _run_cancellable_probe(
-    argv: tuple[str, ...], timeout: float | None, cancelled: Callable[[], bool]
-) -> subprocess.CompletedProcess[str]:
-    started = time.monotonic()
-    _check_probe_cancelled(cancelled)
-    try:
-        process = subprocess.Popen(
-            argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            shell=False,
-            **popen_group_options(),
-        )
-    except FileNotFoundError as error:
-        raise BinaryNotFoundError(
-            f"FFprobe was not found: {argv[0]}", tool="ffprobe"
-        ) from error
-    except OSError as error:
-        raise BinaryUnusableError(
-            f"FFprobe could not be started: {argv[0]}", tool="ffprobe"
-        ) from error
-    try:
-        while True:
-            _check_probe_cancelled(cancelled)
-            remaining = (
-                None if timeout is None else timeout - (time.monotonic() - started)
-            )
-            if remaining is not None and remaining <= 0:
-                assert timeout is not None
-                raise ProbeError(
-                    f"FFprobe timed out: {display_argv(argv)}"
-                ) from subprocess.TimeoutExpired(argv, timeout)
-            try:
-                stdout, stderr = process.communicate(
-                    timeout=0.05 if remaining is None else min(0.05, remaining)
-                )
-            except subprocess.TimeoutExpired:
-                continue
-            _check_probe_cancelled(cancelled)
-            if timeout is not None and time.monotonic() - started >= timeout:
-                raise ProbeError(
-                    f"FFprobe timed out: {display_argv(argv)}"
-                ) from subprocess.TimeoutExpired(argv, timeout)
-            assert process.returncode is not None
-            return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
-    except BaseException:
-        try:
-            stopped = stop_process_tree(process, 2.0)
-        except BaseException:
-            stopped = False
-        if not stopped:
-            with suppress(Warning):
-                warnings.warn(
-                    "FFprobe cleanup could not confirm process exit",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-        raise
-    finally:
-        for stream in (process.stdout, process.stderr):
-            if stream is not None:
-                with suppress(OSError):
-                    stream.close()
+def _probe_integer(text: str) -> int:
+    if len(text.lstrip("-")) > 1024:
+        raise ProbeError("FFprobe JSON integer exceeds its digit limit")
+    return int(text)
 
 
 def parse_probe_data(data: Mapping[str, object]) -> MediaInfo:

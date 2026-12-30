@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bound probe streams, JSON nesting, and integer parsing before retaining metadata
 - Bound capability listings and cancel them during reads
 - Select fit, crop, or stretch per grid cell in Python, CLI, and UI
 - Honor odd crop dimensions and coordinates with an explicit alignment option

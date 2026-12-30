@@ -170,12 +170,21 @@ objects. Missing and `N/A` fields become `None`. Exact ratios remain rational
 values. `probe_raw()` remains available for packets, frames, or fields that do
 not belong in the common model.
 
-Both inspection functions accept `cancelled=token.is_cancelled`. Calls without
-a predicate keep the ordinary blocking subprocess path. A local probe timeout
+Both inspection functions accept `cancelled=token.is_cancelled`. All calls use
+bounded concurrent pipe reads, including calls without a predicate. A local probe timeout
 raises `ProbeError`. When probing spends the remaining shared plan, size, or
 HDR workflow deadline, that workflow raises `JobTimeoutError` instead. A
 shorter per-probe limit remains a `ProbeError`, so callers can distinguish a
 slow inspection from an exhausted delivery budget.
+
+Inspection retains at most 8 MiB of stdout and 128 KiB of stderr, measured as
+received bytes. A limit violation stops the child and raises `ProbeError`.
+No truncated JSON is parsed. Before decoding JSON, a quote-aware pass rejects
+nesting deeper than 64 containers; integer literals are limited to 1,024
+digits on every supported Python version. Braces inside escaped metadata
+strings do not count toward nesting. A large single-line tag can be valid
+within the total byte budget; the analysis reader's per-line limit is not
+imposed on FFprobe JSON.
 
 ## Workflow boundary
 

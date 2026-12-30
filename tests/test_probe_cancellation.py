@@ -151,7 +151,7 @@ def test_cancellable_probe_collects_stdout_and_stderr_without_deadlock(
 ) -> None:
     children = _stub(
         monkeypatch,
-        "import sys; sys.stderr.write('diagnostic\\n' * 20000); "
+        "import sys; sys.stderr.write('diagnostic\\n' * 10000); "
         "print('{\"streams\": []}')",
     )
     assert probe_raw(
