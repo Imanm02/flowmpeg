@@ -9,6 +9,7 @@ import threading
 import time
 import warnings
 from collections.abc import Callable
+from contextlib import suppress
 from typing import Generic, TextIO, TypeVar
 
 from flowmpeg.diagnostics import redact_text
@@ -20,7 +21,7 @@ from flowmpeg.errors import (
     JobCancelledError,
     JobTimeoutError,
 )
-from flowmpeg.processes import popen_group_options, stop_process_tree
+from flowmpeg.processes import release_process_tree, start_process, stop_process_tree
 
 MAX_ANALYSIS_LINE = 16_384
 MAX_ANALYSIS_RESULTS = 100_000
@@ -109,7 +110,7 @@ def run_text_analysis(
     check()
 
     try:
-        process = subprocess.Popen(
+        process = start_process(
             argv,
             stdout=subprocess.PIPE if on_stdout is not None else subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -117,7 +118,6 @@ def run_text_analysis(
             encoding="utf-8",
             errors="replace",
             shell=False,
-            **popen_group_options(),
         )
     except FileNotFoundError as error:
         raise BinaryNotFoundError(
@@ -149,6 +149,8 @@ def run_text_analysis(
             put(name, error)
         finally:
             put(name, None)
+            with suppress(BaseException):
+                stream.close()
 
     pending = {"stderr": ""}
     if on_stdout is not None:
@@ -208,6 +210,7 @@ def run_text_analysis(
         raise
     finally:
         stop.set()
+        release_process_tree(process)
         for reader in readers:
             reader.join(timeout=2.0)
         if not any(reader.is_alive() for reader in readers):

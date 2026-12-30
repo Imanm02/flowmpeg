@@ -118,6 +118,43 @@ increase these memory bounds. The terminal reports the failure as `FMG600`.
 Raw media pipes are outside this runner's first contract. They need a separate
 transport design so progress, logs, and media bytes cannot collide.
 
+### Launchers and inherited pipes
+
+Media processes keep an ownership record until their readers finish. On
+Windows, the child is created suspended, assigned to a private
+[job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),
+then resumed. Descendants inherit the job; closing its last handle terminates
+remaining members. Assignment failure stops the suspended child rather than
+running it without ownership. No security policy or machine setting changes.
+
+POSIX systems retain the new session's process-group identifier even after
+the group leader exits. Cancellation signals that group, not a rediscovered
+launcher PID. Windows cancellation terminates the job; POSIX cleanup first
+signals termination and then kills remaining members. Job/group ownership is
+released on success as well as failure, including for descendants that closed
+their inherited output pipes.
+
+For a camera-import application using an FFmpeg launcher:
+
+```python
+from flowmpeg import CancellationToken, shortcuts as ff
+
+token = CancellationToken()
+plan = ff.trim("camera.mov", "review.mp4", duration=30)
+plan.run(ffmpeg="camera-ffmpeg-launcher", timeout=300, cancelled=token.is_cancelled)
+```
+
+If the launcher exits first and its encoder keeps the diagnostic pipes open,
+the timeout or token still stops the owned encoder. Probe, HDR capability,
+analysis, and UI job processes use the same ownership mechanism. Readers
+close their own pipes; the caller does not wait indefinitely for a pipe lock.
+
+This is process lifecycle management, not a sandbox for hostile programs.
+A POSIX child that deliberately creates a different session can escape its
+original group. Wrappers must not daemonize or deliberately detach their
+workers. Use a normal foreground FFmpeg executable unless a launcher is
+needed, and do not depend on cancelled output bytes being usable.
+
 `Plan.run(cwd=...)` interprets relative media paths in that process directory.
 Input/output alias checks, existing-output checks, and automatic audio probes
 use the same directory as FFmpeg. This does not change Python's own working

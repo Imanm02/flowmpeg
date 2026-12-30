@@ -426,7 +426,7 @@ release assets remain unchanged.
 - [x] Cancel HDR capability-listing subprocesses while their output is read,
   rather than observing cancellation only between those listings.
 - [x] Bound FFprobe JSON output and nesting before parsing metadata.
-- [ ] Keep ownership of inherited subprocess pipes after a launcher exits,
+- [x] Keep ownership of inherited subprocess pipes after a launcher exits,
   so a surviving descendant cannot delay cancellation cleanup indefinitely.
 - [ ] Offer opt-in UI preferences that survive a new automatic port without
   weakening loopback origin checks or silently writing settings to disk.

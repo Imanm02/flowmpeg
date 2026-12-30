@@ -28,7 +28,7 @@ from flowmpeg.errors import (
 )
 from flowmpeg.pathing import local_path
 from flowmpeg.plan import Plan
-from flowmpeg.processes import popen_group_options, stop_process_tree
+from flowmpeg.processes import release_process_tree, start_process, stop_process_tree
 from flowmpeg.progress import Progress, ProgressParser
 from flowmpeg.protocol import bounded_lines
 
@@ -89,12 +89,11 @@ def run(
         *compiled.argv[1:],
     )
     command = display_argv(argv)
-    popen_options = popen_group_options()
     _raise_cancelled(cancelled)
     _raise_timeout(timeout, started)
 
     try:
-        process = subprocess.Popen(
+        process = start_process(
             argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -104,7 +103,6 @@ def run(
             errors="replace",
             shell=False,
             cwd=working_directory,
-            **popen_options,
         )
     except FileNotFoundError as error:
         raise BinaryNotFoundError(
@@ -140,14 +138,14 @@ def run(
             daemon=True,
         )
     progress_thread = threading.Thread(
-        target=_read_progress,
-        args=(process.stdout, parser, progress_events, reader_failures),
+        target=_owned_reader,
+        args=(_read_progress, process.stdout, parser, progress_events, reader_failures),
         name="flowmpeg-progress",
         daemon=True,
     )
     stderr_thread = threading.Thread(
-        target=_read_stderr,
-        args=(process.stderr, stderr_tail, reader_failures),
+        target=_owned_reader,
+        args=(_read_stderr, process.stderr, stderr_tail, reader_failures),
         name="flowmpeg-stderr",
         daemon=True,
     )
@@ -200,14 +198,17 @@ def run(
         raise
     finally:
         callback_stop.set()
+        release_process_tree(process)
         if progress_started:
             progress_thread.join(timeout=termination_grace)
         if stderr_started:
             stderr_thread.join(timeout=termination_grace)
         if callback_started and callback_thread is not None:
             callback_thread.join(timeout=termination_grace)
-        _close_pipe(process.stdout)
-        _close_pipe(process.stderr)
+        if not progress_thread.is_alive():
+            _close_pipe(process.stdout)
+        if not stderr_thread.is_alive():
+            _close_pipe(process.stderr)
 
     returncode = process.wait()
     elapsed = time.monotonic() - started
@@ -228,6 +229,14 @@ def run(
         last_progress,
         tuple(output.destination for output in plan.outputs),
     )
+
+
+def _owned_reader(reader: Callable[..., None], stream: TextIO, *args: Any) -> None:
+    try:
+        reader(stream, *args)
+    finally:
+        with suppress(BaseException):
+            stream.close()
 
 
 def _read_progress(

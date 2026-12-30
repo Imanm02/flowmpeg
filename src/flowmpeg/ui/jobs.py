@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import cast
 
 from flowmpeg.diagnostics import redact_text
-from flowmpeg.processes import popen_group_options, stop_process_tree
+from flowmpeg.processes import release_process_tree, start_process, stop_process_tree
 from flowmpeg.ui.history import JobHistory
 
 MAX_JOB_OUTPUT = 200_000
@@ -366,7 +366,7 @@ class JobManager:
         with job.lock:
             if job.cancel_requested:
                 return 130
-        process = subprocess.Popen(
+        process = start_process(
             (sys.executable, "-m", "flowmpeg", *job.arguments),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -376,7 +376,6 @@ class JobManager:
             errors="replace",
             bufsize=1,
             shell=False,
-            **popen_group_options(),
         )
         output = BoundedOutput()
         with job.lock:
@@ -402,6 +401,7 @@ class JobManager:
                     stop_process_tree(process, 2.0)
                     process.wait(timeout=2.0)
             finally:
+                release_process_tree(process)
                 try:
                     if process.stdout is not None:
                         process.stdout.close()

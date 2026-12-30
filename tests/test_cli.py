@@ -2577,11 +2577,7 @@ def test_installer_command_starts_a_process_group(
         return Process()
 
     monkeypatch.setattr(subprocess, "Popen", start)
-    monkeypatch.setattr(
-        cli,
-        "popen_group_options",
-        lambda: {"start_new_session": True},
-    )
+    monkeypatch.setattr("flowmpeg.processes._WINDOWS", False)
 
     assert cli._run_installer_command(("manager", "install"), 12) == 0
     assert captured["args"] == (("manager", "install"),)

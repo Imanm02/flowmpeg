@@ -73,7 +73,7 @@ from flowmpeg.probe import (
     probe,
     probe_raw,
 )
-from flowmpeg.processes import popen_group_options, stop_process_tree
+from flowmpeg.processes import release_process_tree, start_process, stop_process_tree
 from flowmpeg.progress import Progress
 from flowmpeg.quality import QualityMetric, QualityReport, measure_quality
 from flowmpeg.scenes import SceneReport, detect_scenes
@@ -4374,16 +4374,17 @@ def _run_setup(args: argparse.Namespace) -> int:
 
 
 def _run_installer_command(command: tuple[str, ...], timeout: float) -> int:
-    process = subprocess.Popen(
+    process = start_process(
         command,
         shell=False,
-        **popen_group_options(),
     )
     try:
         return process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         stop_process_tree(process, min(timeout, 2.0))
         raise
+    finally:
+        release_process_tree(process)
 
 
 def _run_errors(args: argparse.Namespace) -> int:
@@ -5212,7 +5213,7 @@ def _run_captured_process(
     *,
     timeout: float,
 ) -> subprocess.CompletedProcess[str]:
-    process = subprocess.Popen(
+    process = start_process(
         argv,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -5220,13 +5221,14 @@ def _run_captured_process(
         encoding="utf-8",
         errors="replace",
         shell=False,
-        **popen_group_options(),
     )
     try:
         stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         stop_process_tree(process, min(timeout, 2.0))
         raise
+    finally:
+        release_process_tree(process)
     if process.returncode is None:
         raise OSError("Process ended without a return code")
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)

@@ -516,7 +516,7 @@ def test_runner_configures_a_separate_process_group(
     assert captured["cwd"] == str(tmp_path)
 
     if os.name == "nt":
-        assert captured["creationflags"] == _WINDOWS_CREATE_NEW_PROCESS_GROUP
+        assert captured["creationflags"] == _WINDOWS_CREATE_NEW_PROCESS_GROUP | 4
     else:
         assert captured["start_new_session"] is True
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Own descendant processes after launcher exit and avoid blocking pipe cleanup
 - Bound probe streams, JSON nesting, and integer parsing before retaining metadata
 - Bound capability listings and cancel them during reads
 - Select fit, crop, or stretch per grid cell in Python, CLI, and UI

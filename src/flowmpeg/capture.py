@@ -18,7 +18,7 @@ from flowmpeg.errors import (
     JobCancelledError,
     JobTimeoutError,
 )
-from flowmpeg.processes import start_process, stop_process_tree
+from flowmpeg.processes import release_process_tree, start_process, stop_process_tree
 
 
 def capture_text(
@@ -93,6 +93,8 @@ def capture_text(
             put(index, error)
         finally:
             put(index, None)
+            with suppress(BaseException):
+                stream.close()
 
     buffers = (bytearray(), bytearray())
     limits = (stdout_limit, stderr_limit)
@@ -142,6 +144,7 @@ def capture_text(
         raise
     finally:
         stopped.set()
+        release_process_tree(child)
         for thread in readers:
             thread.join(timeout=2)
         if not any(thread.is_alive() for thread in readers):
