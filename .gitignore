@@ -9,4 +9,6 @@ __pycache__/
 build/
 dist/
 htmlcov/
+private-ui.json
+private-ui.json.lock
 

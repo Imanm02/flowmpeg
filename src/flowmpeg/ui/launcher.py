@@ -29,7 +29,7 @@ class UiLaunch:
 def prepare_ui(options: UiLaunchOptions) -> UiLaunch:
     """Build the application and bind its loopback server."""
 
-    application = UiApplication.create(options.history_file)
+    application = UiApplication.create(options.history_file, options.preferences_file)
     try:
         server = create_server(options.address, application)
     except BaseException:

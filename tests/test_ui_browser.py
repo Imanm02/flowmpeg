@@ -19,12 +19,81 @@ from flowmpeg.ui.config import UiAddress
 from flowmpeg.ui.files import list_directory
 from flowmpeg.ui.http_types import ApiResponse
 from flowmpeg.ui.jobs import JobManager, UiJob
+from flowmpeg.ui.preferences import PreferencesFile
 from flowmpeg.ui.readiness import SystemReadiness, ToolReadiness, ToolState
 from flowmpeg.ui.schema_builder import build_ui_schema
 from flowmpeg.ui.server import create_server
 from flowmpeg.ui.session import UiSession
 
 pytestmark = pytest.mark.browser
+
+
+def test_preferences_survive_new_port_and_new_browser_profile(
+    browser_engine: Any, tmp_path: Path
+) -> None:
+    path = tmp_path / "preferences.json"
+    ready = SystemReadiness(
+        ToolReadiness("ffmpeg", ToolState.READY),
+        ToolReadiness("ffprobe", ToolState.READY),
+    )
+    resources: list[tuple[Any, Any, Any, Any]] = []
+
+    def launch() -> tuple[Any, Any, Any, Any]:
+        manager = JobManager(
+            runner=lambda job: pytest.fail("Preferences must not start jobs")
+        )
+        app = UiApplication(
+            build_ui_schema(),
+            UiSession.create(),
+            manager,
+            lambda: ready,
+            preferences=PreferencesFile(path),
+        )
+        server = create_server(UiAddress(), app)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        context = browser_engine.new_context(reduced_motion="reduce")
+        page = context.new_page()
+        page.goto(server.bound_address.url)
+        _expect(page.locator("#connection-status")).to_contain_text("Ready, version")
+        resource = (app, server, context, page)
+        resources.append(resource)
+        return resource
+
+    try:
+        first_app, first_server, first_context, page = launch()
+        _choose(page, "grid")
+        page.locator("#field-sources").fill("tape.mkv\nphone.mov")
+        page.locator("#field-output").fill("review.mp4")
+        page.once("dialog", lambda dialog: dialog.accept("Delivery"))
+        page.locator("#save-preset").click()
+        _expect(page.locator("#preferences-status")).to_have_text(
+            "Preferences saved on this computer."
+        )
+        page.locator("#theme-select").select_option("dark")
+        page.locator("#favorite-button").click()
+        _expect(page.locator("#preferences-status")).to_have_text(
+            "Preferences saved on this computer."
+        )
+        first_context.close()
+        first_server.shutdown()
+        first_app.close()
+        # Keep its closed request loop's socket bound so the next automatic port differs.
+        _, second_server, second_context, page = launch()
+        assert second_server.bound_address.port != first_server.bound_address.port
+        _expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        _choose(page, "grid")
+        _expect(page.locator("#favorite-button")).to_have_text("Remove favorite")
+        page.locator("#preset-select").select_option(label="Delivery")
+        _expect(page.locator("#field-sources")).to_have_value("tape.mkv\nphone.mov")
+        _expect(page.locator("#field-output")).to_have_value("review.mp4")
+        assert second_context.storage_state()["origins"] == []
+    finally:
+        for app, server, context, _ in reversed(resources):
+            context.close()
+            server.shutdown()
+            server.server_close()
+            app.close()
 
 
 def _expect(locator: Any) -> Any:

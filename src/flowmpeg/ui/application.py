@@ -7,11 +7,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from flowmpeg import __version__
+from flowmpeg.pathing import same_destination
 from flowmpeg.ui.assets import load_asset, render_index
 from flowmpeg.ui.files import create_directory, list_directory
 from flowmpeg.ui.http_types import ApiResponse, json_response
 from flowmpeg.ui.invocation import parse_invocation
 from flowmpeg.ui.jobs import JobManager, JobQueueFullError
+from flowmpeg.ui.preferences import PreferencesFile
 from flowmpeg.ui.preview import preview_invocation
 from flowmpeg.ui.readiness import SystemReadiness, check_readiness
 from flowmpeg.ui.request_data import decode_json_body
@@ -39,23 +41,46 @@ class UiApplication:
         compare=False,
         repr=False,
     )
+    preferences: PreferencesFile | None = field(default=None, compare=False)
+    preferences_warning: str | None = None
 
     @classmethod
-    def create(cls, history_file: str | None = None) -> UiApplication:
+    def create(
+        cls, history_file: str | None = None, preferences_file: str | None = None
+    ) -> UiApplication:
         """Create an application from the installed command surface."""
 
+        if (
+            history_file
+            and preferences_file
+            and same_destination(history_file, preferences_file)
+        ):
+            raise ValueError("History and preferences need different files")
+        preferences = None
+        warning = None
+        if preferences_file is not None:
+            try:
+                preferences = PreferencesFile(Path(preferences_file))
+            except (ValueError, RecursionError) as error:
+                warning = f"Persistent preferences are unavailable: {error}. Browser storage is used"
+            except OSError:
+                warning = "Preferences could not be read; check the path and permissions. Browser storage is used"
         return cls(
             schema=build_ui_schema(),
             session=UiSession.create(),
             jobs=JobManager(
                 history_file=None if history_file is None else Path(history_file)
             ),
+            preferences=preferences,
+            preferences_warning=warning,
         )
 
     def close(self) -> None:
         """Cancel local jobs and release worker threads."""
 
         self.jobs.close(wait=False)
+        if self.preferences is not None:
+            self.preferences.close()
 
     def handle(
         self,
@@ -104,6 +129,44 @@ class UiApplication:
             ).with_security_headers()
         if method == "GET" and path == "/api/schema":
             return json_response(schema_data(self.schema)).with_security_headers()
+        if method == "GET" and path == "/api/preferences":
+            return json_response(
+                {
+                    "enabled": self.preferences is not None,
+                    "values": None
+                    if self.preferences is None
+                    else self.preferences.values,
+                    "warning": self.preferences_warning,
+                }
+            ).with_security_headers()
+        if method == "POST" and path == "/api/preferences":
+            if self.preferences is None:
+                return json_response(
+                    {
+                        "error": "preferences-disabled",
+                        "message": "Persistent preferences are disabled",
+                    },
+                    status=409,
+                ).with_security_headers()
+            try:
+                self.preferences.save(decode_json_body(body))
+            except (ValueError, RecursionError):
+                return json_response(
+                    {
+                        "error": "invalid-preferences",
+                        "message": "Preferences are invalid or exceed storage limits",
+                    },
+                    status=400,
+                ).with_security_headers()
+            except OSError:
+                return json_response(
+                    {
+                        "error": "preferences-write-failed",
+                        "message": "Preferences could not be saved; export presets to keep a copy",
+                    },
+                    status=503,
+                ).with_security_headers()
+            return json_response({"saved": True}).with_security_headers()
         if method == "GET" and path == "/api/readiness":
             return json_response(
                 readiness_data(self.readiness_provider())

@@ -20,6 +20,9 @@ const state = {
   lastDirectory: null,
   presets: [],
   submission: null,
+  preferencesEnabled: false,
+  preferenceRevision: 0,
+  preferenceWrites: Promise.resolve(),
 };
 
 const elements = {
@@ -76,6 +79,7 @@ const elements = {
   exportPresets: document.querySelector("#export-presets"),
   importPresets: document.querySelector("#import-presets"),
   presetFile: document.querySelector("#preset-file"),
+  preferencesStatus: document.querySelector("#preferences-status"),
 };
 
 async function api(path, options = {}) {
@@ -207,7 +211,31 @@ function loadPresets() {
 }
 
 function savePresets() {
-  localStorage.setItem("flowmpeg-presets", JSON.stringify(state.presets));
+  if (state.preferencesEnabled) {
+    savePreferences();
+  } else {
+    localStorage.setItem("flowmpeg-presets", JSON.stringify(state.presets));
+  }
+}
+
+function savePreferences() {
+  const revision = ++state.preferenceRevision;
+  const body = JSON.stringify({
+    theme: elements.themeSelect.value,
+    favorites: [...state.favorites].sort(),
+    presets: state.presets,
+  });
+  elements.preferencesStatus.textContent = "Saving local preferences...";
+  state.preferenceWrites = state.preferenceWrites.then(async () => {
+    await api("/api/preferences", {method: "POST", body});
+    if (revision === state.preferenceRevision) {
+      elements.preferencesStatus.textContent = "Preferences saved on this computer.";
+    }
+  }).catch((error) => {
+    if (revision === state.preferenceRevision) {
+      elements.preferencesStatus.textContent = `Preferences were not saved: ${error.message}`;
+    }
+  });
 }
 
 function renderPresetOptions() {
@@ -242,7 +270,7 @@ elements.savePreset.addEventListener("click", () => {
   });
   savePresets();
   renderPresetOptions();
-  showToast("Preset saved in this browser.");
+  showToast(state.preferencesEnabled ? "Preset added; saving local preferences." : "Preset saved in this browser.");
 });
 
 elements.presetSelect.addEventListener("change", () => {
@@ -390,10 +418,11 @@ elements.favoriteButton.addEventListener("click", () => {
     state.favorites.add(name);
     showToast("Favorite saved on this computer.");
   }
-  localStorage.setItem(
-    "flowmpeg-favorites",
-    JSON.stringify([...state.favorites].sort()),
-  );
+  if (state.preferencesEnabled) {
+    savePreferences();
+  } else {
+    localStorage.setItem("flowmpeg-favorites", JSON.stringify([...state.favorites].sort()));
+  }
   updateFavoriteButton();
   renderNavigation();
 });
@@ -1135,14 +1164,15 @@ function applyTheme(theme) {
   }
 }
 
-const savedTheme = localStorage.getItem("flowmpeg-theme");
-if (["system", "light", "dark"].includes(savedTheme)) {
-  elements.themeSelect.value = savedTheme;
-}
+elements.themeSelect.disabled = true;
 applyTheme(elements.themeSelect.value);
 elements.themeSelect.addEventListener("change", () => {
   const theme = elements.themeSelect.value;
-  localStorage.setItem("flowmpeg-theme", theme);
+  if (state.preferencesEnabled) {
+    savePreferences();
+  } else {
+    localStorage.setItem("flowmpeg-theme", theme);
+  }
   applyTheme(theme);
 });
 
@@ -1300,14 +1330,35 @@ function renderReadiness(readiness) {
 
 async function boot() {
   try {
-    loadFavorites();
-    loadPresets();
-    const [health, schema, readiness] = await Promise.all([
+    const [health, schema, readiness, preferences] = await Promise.all([
       api("/api/health"),
       api("/api/schema"),
       api("/api/readiness"),
+      api("/api/preferences"),
     ]);
     state.schema = schema;
+    state.preferencesEnabled = preferences.enabled;
+    if (preferences.enabled) {
+      state.favorites = new Set(preferences.values.favorites);
+      state.presets = preferences.values.presets.filter(isPreset);
+      elements.themeSelect.value = preferences.values.theme;
+      applyTheme(preferences.values.theme);
+      elements.preferencesStatus.textContent = "Local preferences file enabled.";
+    } else {
+      loadFavorites();
+      loadPresets();
+      try {
+        const savedTheme = localStorage.getItem("flowmpeg-theme");
+        if (["system", "light", "dark"].includes(savedTheme)) {
+          elements.themeSelect.value = savedTheme;
+        }
+      } catch {
+        // The current theme still works when browser storage is unavailable.
+      }
+      applyTheme(elements.themeSelect.value);
+      elements.preferencesStatus.textContent = preferences.warning || "Browser storage only, local preferences file is disabled.";
+    }
+    elements.themeSelect.disabled = false;
     elements.connection.textContent = `Ready, version ${health.version}`;
     elements.connection.classList.add("ready");
     elements.stats[0].textContent = String(schema.commands.length);

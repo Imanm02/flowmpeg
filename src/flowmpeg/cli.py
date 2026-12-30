@@ -64,6 +64,7 @@ from flowmpeg.hdr import HdrWorkflow, shrink_hdr
 from flowmpeg.hdr_scan import scan_hdr_metadata
 from flowmpeg.loudness import LoudnessMeasurement, measure_loudness
 from flowmpeg.manifests import load_batch_manifest
+from flowmpeg.pathing import same_destination
 from flowmpeg.plan import Plan
 from flowmpeg.probe import (
     AudioStreamInfo,
@@ -3160,6 +3161,10 @@ def _add_ui(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         "--history-file", help="Local JSON history file instead of the per-user default"
     )
     parser.add_argument(
+        "--preferences-file",
+        help="Opt in to a local preferences file shared across UI ports",
+    )
+    parser.add_argument(
         "--no-history",
         action="store_true",
         help="Keep jobs in memory without reading or writing history",
@@ -5430,7 +5435,16 @@ def _run_ui(args: argparse.Namespace) -> int:
         history_file=None
         if args.no_history
         else (args.history_file or str(default_history_path())),
+        preferences_file=args.preferences_file,
     )
+    if options.preferences_file == "":
+        raise GraphError("Preferences file cannot be empty")
+    if (
+        options.preferences_file
+        and options.history_file
+        and same_destination(options.preferences_file, options.history_file)
+    ):
+        raise GraphError("History and preferences need different files")
     serve_ui(options, sys.stdout)
     return 0
 

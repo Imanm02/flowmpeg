@@ -428,7 +428,7 @@ release assets remain unchanged.
 - [x] Bound FFprobe JSON output and nesting before parsing metadata.
 - [x] Keep ownership of inherited subprocess pipes after a launcher exits,
   so a surviving descendant cannot delay cancellation cleanup indefinitely.
-- [ ] Offer opt-in UI preferences that survive a new automatic port without
+- [x] Offer opt-in UI preferences that survive a new automatic port without
   weakening loopback origin checks or silently writing settings to disk.
 - [x] Expose explicit grid fit, crop, and stretch policies while keeping
   display-preserving letterboxing as the default.
@@ -462,7 +462,7 @@ and [lecture black-range review](docs/analysis.md#long-recordings-and-resource-l
 The [UI guide](docs/ui.md) explains preset restoration, stale-preview handling,
 filename-safe history, and the fixed-port workaround for browser preferences.
 
-Eight confirmed bugs in this review are fixed. Six items above remain open,
+Eight confirmed bugs in this review were fixed. At that snapshot, six items above remained open,
 including pixel-exact crops and the longer-term process-ownership work. These
 are development changes on `main`, not a new published release. Earlier alpha
 assets are unchanged. This review added no paid service or CI job group.

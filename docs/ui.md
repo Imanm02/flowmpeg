@@ -346,8 +346,48 @@ flowmpeg ui --port 8765
 
 Use the address printed by that launch. `localhost` and `127.0.0.1` are
 different browser storage origins even when they reach the same local server.
-Export presets before changing ports or browser profiles. A portable local
-preferences store is still future work; it is not part of job history.
+Export presets before changing ports or browser profiles, or opt into the
+separate local preferences file below. Preferences are not job history.
+
+### Keep preferences across ports and browser profiles
+
+```console
+flowmpeg ui --preferences-file private-ui.json
+```
+
+This explicitly enables a local JSON file for presets, favorites, and theme.
+Start later sessions with the same file path. The automatic port can change,
+and a fresh browser profile can restore the same choices. Without this flag,
+Flowmpeg does not create a preferences file and keeps the browser-only behavior.
+
+The command panel shows whether local storage is enabled and whether a save
+has finished. Wait for **Preferences saved on this computer** before closing
+the page. Changes are sent in order; a late response cannot label newer
+unsaved changes as saved. The server does not import an existing browser's
+private storage automatically. To migrate, export presets in that browser,
+start the opted-in session, then import that JSON file through the UI.
+
+For a repeated camera review, save a Grid preset, mark Grid as a favorite,
+and select a theme. On the next launch with `--preferences-file private-ui.json`,
+the preset and favorite are available even at a new port. Loading the preset
+restores fields only; it never starts an encode or installation.
+
+The file is capped at 64 KiB, with at most 100 presets and 256 favorites.
+Updates replace the whole validated document atomically and use one writer
+lock. Use one editing window at a time; simultaneous clients replace the
+whole document rather than merging separate edits. Another server using that file, malformed content, or a read failure
+disables the file backend with a visible notice; jobs still work. A failed
+save leaves the previous file intact and reports that changes were not saved.
+Unknown fields, invalid values, nonfinite numbers, and oversized updates are
+rejected rather than partially stored. The `.lock` file may remain after exit;
+its OS lock is released when the server closes.
+
+History and preferences must use different files. Preferences are plain local
+text and may contain private paths or URLs. Do not store credentials in a
+preset, and keep exports private. Delete or move the file only after stopping
+its server if you want a fresh store. Loopback host/origin checks and the
+per-launch write token remain required; enabling preferences does not expose
+a LAN service or allow the browser to choose arbitrary server file paths.
 
 A preset records values, not media. Moving a file can leave a saved path out
 of date, so preview it again before running.
