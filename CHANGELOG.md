@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Select fit, crop, or stretch per grid cell in Python, CLI, and UI
 - Honor odd crop dimensions and coordinates with an explicit alignment option
 - Discard obsolete preview results and errors after UI form changes
 - Preserve native filename bytes in bounded UI history without invalid UTF-8

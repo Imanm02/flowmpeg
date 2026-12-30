@@ -1499,6 +1499,7 @@ def _add_grid(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     parser.add_argument("--columns", type=_positive_int, default=2)
     parser.add_argument("--cell-width", type=_positive_int, default=640)
     parser.add_argument("--cell-height", type=_positive_int, default=360)
+    parser.add_argument("--cell-fit", choices=("fit", "crop", "stretch"), default="fit")
     parser.add_argument("--fill", default="black")
     parser.add_argument(
         "--shortest",

@@ -1203,6 +1203,7 @@ def grid(
     columns: int = 2,
     cell_width: int = 640,
     cell_height: int = 360,
+    cell_fit: Literal["fit", "crop", "stretch"] = "fit",
     fill: str = "black",
     shortest: bool = True,
     preset: VideoPreset = "web",
@@ -1216,15 +1217,26 @@ def grid(
     _positive_integer("columns", columns)
     _even_positive_integer("cell_width", cell_width)
     _even_positive_integer("cell_height", cell_height)
-    videos = tuple(
-        _fit_canvas_video(
-            input(source).video(),
-            width=cell_width,
-            height=cell_height,
-            color="black" if fill == "none" else fill,
-        )
-        for source in source_values
-    )
+    if cell_fit not in {"fit", "crop", "stretch"}:
+        raise GraphError("Grid cell fit must be fit, crop, or stretch")
+    videos: list[VideoStream] = []
+    for source in source_values:
+        cell = input(source).video()
+        if cell_fit == "fit":
+            cell = _fit_canvas_video(
+                cell,
+                width=cell_width,
+                height=cell_height,
+                color="black" if fill == "none" else fill,
+            )
+        elif cell_fit == "crop":
+            cell = _scale_display_video(
+                cell, width=cell_width, height=cell_height, fill=True
+            )
+            cell = crop_video(cell, width=cell_width, height=cell_height)
+        else:
+            cell = scale(cell, width=cell_width, height=cell_height).filter("setsar", 1)
+        videos.append(cell)
     video = stack_video(
         *videos,
         columns=columns,

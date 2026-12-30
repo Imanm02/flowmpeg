@@ -430,7 +430,7 @@ release assets remain unchanged.
   so a surviving descendant cannot delay cancellation cleanup indefinitely.
 - [ ] Offer opt-in UI preferences that survive a new automatic port without
   weakening loopback origin checks or silently writing settings to disk.
-- [ ] Expose explicit grid fit, crop, and stretch policies while keeping
+- [x] Expose explicit grid fit, crop, and stretch policies while keeping
   display-preserving letterboxing as the default.
 
 ### Verification

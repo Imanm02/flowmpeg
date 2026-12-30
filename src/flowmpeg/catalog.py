@@ -1071,6 +1071,7 @@ _COMMAND_REQUIREMENTS = {
     ),
     "grid": _requirements(
         "encoder:libx264",
+        "filter:crop",
         "filter:pad",
         "filter:scale",
         "filter:setsar",

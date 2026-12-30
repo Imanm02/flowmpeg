@@ -572,7 +572,7 @@ ff.grid(["short.mp4", "long.mp4"], "long-grid.mp4", shortest=False).run()
 
 ### Compare a tape capture with a vertical phone clip
 
-Grid cells preserve the displayed shape of each source, including non-square
+By default, grid cells preserve the displayed shape of each source, including non-square
 pixels. Content is fitted inside the requested cell and letterboxed, not
 stretched. The final grid uses square pixels and drops audio:
 
@@ -590,6 +590,30 @@ round down to even values for H.264. `fill` sets the letterbox colour and any
 unused grid area. With `fill="none"`, cell letterboxing still uses black;
 `none` only disables xstack's gap fill. The grid stops at the shortest input
 unless `shortest=False` is selected.
+
+### Choose how each grid cell is filled
+
+```console
+flowmpeg grid tape.mkv phone.mp4 --cell-fit fit -o letterboxed.mp4
+flowmpeg grid tape.mkv phone.mp4 --cell-fit crop -o filled.mp4
+flowmpeg grid tape.mkv phone.mp4 --cell-fit stretch -o stretched.mp4
+```
+
+| Cell fit | Picture shape | Result |
+|---|---|---|
+| `fit` (default) | Preserved | Whole picture with letterboxing |
+| `crop` | Preserved | Filled cell, centered edges discarded |
+| `stretch` | Deliberately changed | Whole picture distorted to the cell |
+
+Every mode produces fixed-size cells and square output pixels. Crop and fit
+account for the input's displayed aspect ratio, not only its stored width.
+Use crop for equal-sized camera review tiles when edge loss is acceptable;
+use fit for evidence or archive comparisons. Stretch is an explicit choice,
+not a correction for non-square source pixels. The UI exposes **Cell fit**.
+
+```python
+ff.grid(["tape.mkv", "phone.mp4"], "filled.mp4", cell_fit="crop").run()
+```
 
 ### Save the first frame as JPEG
 
