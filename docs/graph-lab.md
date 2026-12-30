@@ -4,6 +4,26 @@ I use these examples when I need a layout that is more specific than a
 shortcut. Every block builds and compiles a plan. None of them reads an input
 or starts FFmpeg.
 
+## Keep an odd-sized lossless crop
+
+For lossless inspection, crops can keep odd dimensions and coordinates even
+when the input uses subsampled colour. The default is pixel-exact:
+
+```python
+from flowmpeg import input, output
+from flowmpeg.recipes.video import crop_video
+
+detail = crop_video(input("capture.mkv").video(), width=31, height=33, x=1, y=1)
+plan = output(detail, to="detail.mkv", args=("-c:v", "ffv1"))
+print(plan.command())
+```
+
+This plan keeps a 31 by 33 rectangle beginning at pixel (1, 1). Setting
+`exact=False` opts into FFmpeg's chroma-grid rounding, which can produce a
+30 by 32 crop on yuv420p. Exact cropping does not remove an encoder's format
+restrictions: the web-video shortcuts still require even output dimensions.
+Use a lossless format such as FFV1 when inspecting odd-sized details.
+
 ## Put a logo over scaled video
 
 ```python

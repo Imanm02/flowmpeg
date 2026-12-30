@@ -154,6 +154,7 @@ def crop_video(
     height: int,
     x: int | Expression | None = None,
     y: int | Expression | None = None,
+    exact: bool = True,
 ) -> VideoStream:
     """Crop video to fixed dimensions with optional coordinates."""
 
@@ -161,11 +162,13 @@ def crop_video(
     _positive_integer("height", height)
     _nonnegative_position("x", x)
     _nonnegative_position("y", y)
+    _boolean("exact", exact)
     options: dict[str, FilterValue] = {"w": width, "h": height}
     if x is not None:
         options["x"] = x
     if y is not None:
         options["y"] = y
+    options["exact"] = exact
     return stream.filter("crop", **options)
 
 

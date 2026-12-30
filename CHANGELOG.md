@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Honor odd crop dimensions and coordinates with an explicit alignment option
 - Discard obsolete preview results and errors after UI form changes
 - Preserve native filename bytes in bounded UI history without invalid UTF-8
 - Parse short flushed analysis lines before the child exits

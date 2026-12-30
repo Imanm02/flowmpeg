@@ -418,7 +418,7 @@ release assets remain unchanged.
 - [x] Observe cancellation while FFprobe is running, and report a spent
   shared deadline as a timeout rather than an unrelated probe failure.
 - [x] Deliver flushed analysis lines before the subprocess exits.
-- [ ] Define pixel-exact crop behavior for odd rectangles in subsampled
+- [x] Define pixel-exact crop behavior for odd rectangles in subsampled
   media instead of silently rounding the requested geometry.
 
 ### Useful next work

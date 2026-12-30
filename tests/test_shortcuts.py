@@ -558,8 +558,8 @@ def test_crop_uses_centered_defaults() -> None:
         y=20,
     )
 
-    assert centered.filter_graph() == "[0:v:0]crop=w=640:h=360[v0]"
-    assert positioned.filter_graph() == "[0:v:0]crop=w=640:h=360:x=10:y=20[v0]"
+    assert centered.filter_graph() == "[0:v:0]crop=w=640:h=360:exact=1[v0]"
+    assert positioned.filter_graph() == "[0:v:0]crop=w=640:h=360:x=10:y=20:exact=1[v0]"
 
 
 @pytest.mark.parametrize("width,height", [(639, 360), (640, 359)])
