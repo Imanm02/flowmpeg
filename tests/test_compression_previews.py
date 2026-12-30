@@ -124,7 +124,7 @@ def test_compression_terminal_preview_reports_execution_controls_without_io(
     monkeypatch.setattr("flowmpeg.compression.probe", unexpected)
     monkeypatch.setattr("flowmpeg.hdr.probe", unexpected)
     monkeypatch.setattr("flowmpeg.hdr.probe_raw", unexpected)
-    monkeypatch.setattr("flowmpeg.hdr.subprocess.Popen", unexpected)
+    monkeypatch.setattr("subprocess.Popen", unexpected)
     output = tmp_path / "not-created.mp4"
     specific = (
         ["fit-size", "--target-mb", "24"]
