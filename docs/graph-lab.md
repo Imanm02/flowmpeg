@@ -23,6 +23,9 @@ This plan keeps a 31 by 33 rectangle beginning at pixel (1, 1). Setting
 30 by 32 crop on yuv420p. Exact cropping does not remove an encoder's format
 restrictions: the web-video shortcuts still require even output dimensions.
 Use a lossless format such as FFV1 when inspecting odd-sized details.
+Exact describes the rectangle geometry; it does not restore colour detail
+missing from a subsampled input. Convert to a 4:4:4 format before cropping if
+your analysis needs full-resolution chroma.
 
 ## Put a logo over scaled video
 

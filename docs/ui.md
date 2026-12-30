@@ -378,9 +378,12 @@ lock. Use one editing window at a time; simultaneous clients replace the
 whole document rather than merging separate edits. Another server using that file, malformed content, or a read failure
 disables the file backend with a visible notice; jobs still work. A failed
 save leaves the previous file intact and reports that changes were not saved.
-Unknown fields, invalid values, nonfinite numbers, and oversized updates are
+Unknown document or preset metadata fields, invalid values, nonfinite numbers, and oversized updates are
 rejected rather than partially stored. The `.lock` file may remain after exit;
 its OS lock is released when the server closes.
+Saved command names and values may belong to another installed version;
+loading a preset does not certify its media paths or options. Preview validates
+the current form, and submitting a job validates its arguments again.
 
 History and preferences must use different files. Preferences are plain local
 text and may contain private paths or URLs. Do not store credentials in a

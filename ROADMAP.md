@@ -467,6 +467,45 @@ including pixel-exact crops and the longer-term process-ownership work. These
 are development changes on `main`, not a new published release. Earlier alpha
 assets are unchanged. This review added no paid service or CI job group.
 
+### Six-item completion verification
+
+All six remaining items in this review are implemented. The
+[completion CI run](https://github.com/Imanm02/flowmpeg/actions/runs/52655396006)
+passed all 13 jobs on code snapshot
+`0c23be85ff7eee24c5a1b211c04777912ef57b07`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,377 passed, three platform-related skips, 90.17 percent coverage |
+| Real-browser interactions | 26 cases passed locally and in Linux CI |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 133 integration cases with two optional-capability skips |
+
+Local skips remain the two Windows symlink-permission cases and one POSIX-only
+filename case. The source profiles still omit libvmaf and libsvtav1. Typing
+passed for Windows and Linux targets with the existing source-build workaround
+for mypy. Local wheel checks used the module entry point because application
+control blocks unsigned generated launchers; CI checked console launchers too.
+No security policy was changed.
+
+Examples now cover [odd-sized lossless crops](docs/graph-lab.md#keep-an-odd-sized-lossless-crop),
+[grid cell policies](docs/shortcuts.md#choose-how-each-grid-cell-is-filled),
+[cancellable capability checks](docs/size-reduction.md),
+[bounded inspection](docs/design.md#probe-model),
+[launcher ownership](docs/design.md#launchers-and-inherited-pipes), and
+[cross-port preferences](docs/ui.md#keep-preferences-across-ports-and-browser-profiles).
+The browser test saves a preset, favorite, and theme, then restores them with
+a new automatic port and an empty browser profile. The process tests stop
+children after their launcher has already exited, and verify that failed
+Windows job assignment cannot run a child. A macOS cleanup failure found by
+CI now reports an unconfirmed cleanup without replacing the original error.
+
+There are no unchecked roadmap items at this snapshot. That is not a claim
+that every FFmpeg operation or future bug is covered. These remain development
+changes on `main`; published alpha assets are unchanged. Preferences are opt-in,
+process ownership is not a security sandbox, and no paid service was added.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.
