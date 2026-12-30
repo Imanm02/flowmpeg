@@ -123,7 +123,10 @@ def stop_process_tree(process: subprocess.Popen[Any], grace: float) -> bool:
 
     owner = getattr(process, "_flowmpeg_owner", None)
     if owner is not None:
-        return bool(owner.stop(process, grace))
+        try:
+            return bool(owner.stop(process, grace))
+        except (OSError, subprocess.SubprocessError):
+            return False
     try:
         stopped = process.poll() is not None
     except OSError:

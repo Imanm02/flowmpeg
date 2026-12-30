@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -42,8 +43,40 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
         status = Path(f"/proc/{pid}/stat")
         return not (status.exists() and status.read_text().split()[2] == "Z")
-    except ProcessLookupError:
+    except (ProcessLookupError, FileNotFoundError):
         return False
+
+
+def test_owned_cleanup_permission_failure_is_reported_not_raised() -> None:
+    class Owner:
+        def stop(self, process: Any, grace: float) -> bool:
+            raise PermissionError("Group termination was denied")
+
+        def close(self) -> None:
+            raise PermissionError("Group release was denied")
+
+    process: Any = SimpleNamespace(_flowmpeg_owner=Owner())
+    assert stop_process_tree(process, 0.1) is False
+    with pytest.warns(RuntimeWarning, match="Could not release"):
+        release_process_tree(process)
+    assert not hasattr(process, "_flowmpeg_owner")
+
+
+def test_exited_descendant_status_can_disappear_during_inspection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Status:
+        def exists(self) -> bool:
+            return True
+
+        def read_text(self) -> str:
+            raise FileNotFoundError("The descendant was reaped")
+
+    monkeypatch.setitem(
+        _alive.__globals__, "os", SimpleNamespace(name="posix", kill=lambda *a: None)
+    )
+    monkeypatch.setitem(_alive.__globals__, "Path", lambda path: Status())
+    assert not _alive(123)
 
 
 @pytest.mark.parametrize("kind", ["runner", "analysis", "capture"])
