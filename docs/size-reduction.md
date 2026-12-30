@@ -628,6 +628,27 @@ the selected video and audio estimates. Progress starts again for the second
 pass. HDR capability checks share the workflow timeout instead of each
 receiving a new full time allowance.
 
+Capability listings also check cancellation while their process is running,
+not only between the filter and encoder lists. Each listing is limited to
+4 MiB of stdout and 128 KiB of stderr. Exceeding either bound stops the check
+with `AnalysisLimitError`; it is not treated as a complete capability list.
+
+For a desktop phone-import screen, connect its Cancel button to a token and
+run the synchronous workflow outside the UI thread:
+
+```python
+from flowmpeg import CancellationToken, shrink_hdr
+
+token = CancellationToken()
+delivery = shrink_hdr("phone.mov", "delivery.mp4", policy="sdr")
+delivery.run(timeout=300, probe_timeout=None, cancelled=token.is_cancelled)
+```
+
+Calling `token.cancel()` from that button also interrupts a quiet capability
+listing. The five-minute whole-job deadline still applies with per-probe
+timeouts disabled. A cancelled capability check starts no encode and publishes
+no candidate.
+
 If the duration is unknown, the budget is too small, or the source is tagged
 PQ or HLG HDR, the workflow stops with an explanation. Convert HDR to SDR
 explicitly first. If the measured candidate is too large, `TargetSizeError`

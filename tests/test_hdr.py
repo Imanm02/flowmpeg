@@ -99,8 +99,7 @@ def test_missing_tone_map_filter_has_an_explanation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        subprocess,
-        "run",
+        "flowmpeg.hdr.capture_text",
         lambda *a, **k: subprocess.CompletedProcess([], 0, " ... scale\n", ""),
     )
     with pytest.raises(GraphError, match="Missing FFmpeg filters: tonemap, zscale"):
@@ -180,7 +179,7 @@ def test_hdr_capability_listings_share_the_remaining_deadline(
         clock[0] += 2
         return subprocess.CompletedProcess([], 0, " ... scale\n V..... libx264\n", "")
 
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr("flowmpeg.hdr.capture_text", run)
     _require_capabilities("ffmpeg", {"scale"}, {"libx264"}, 10, deadline=105)
     assert timeouts == [5, 3]
 
@@ -194,7 +193,7 @@ def test_hdr_capability_checks_observe_cancellation_between_listings(
         calls.append(args)
         return subprocess.CompletedProcess([], 0, " ... scale\n", "")
 
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr("flowmpeg.hdr.capture_text", run)
     with pytest.raises(JobCancelledError):
         _require_capabilities(
             "ffmpeg", {"scale"}, {"libx264"}, 10, cancelled=lambda: bool(calls)

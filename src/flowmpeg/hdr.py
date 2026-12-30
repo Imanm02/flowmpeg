@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 from typing import Literal, cast
 
+from flowmpeg.capture import capture_text
 from flowmpeg.compression import (
     _check_cancelled,
     _check_target,
@@ -25,8 +25,6 @@ from flowmpeg.compression import (
 )
 from flowmpeg.diagnostics import redact_text
 from flowmpeg.errors import (
-    BinaryNotFoundError,
-    BinaryUnusableError,
     GraphError,
     JobTimeoutError,
     ProbeError,
@@ -418,23 +416,19 @@ def _require_capabilities(
     for kind, required in (("filters", filters), ("encoders", encoders)):
         _check_cancelled(cancelled)
         try:
-            result = subprocess.run(
+            result = capture_text(
                 (ffmpeg, "-hide_banner", f"-{kind}"),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+                tool="ffmpeg",
+                activity="HDR capability check",
                 timeout=_probe_limit(deadline, timeout),
-                check=False,
+                cancelled=cancelled,
+                stdout_limit=4_194_304,
             )
-        except FileNotFoundError as error:
-            raise BinaryNotFoundError("FFmpeg was not found", tool="ffmpeg") from error
-        except OSError as error:
-            raise BinaryUnusableError(
-                "FFmpeg could not be started", tool="ffmpeg"
-            ) from error
-        except subprocess.TimeoutExpired as error:
-            raise JobTimeoutError("HDR capability check timed out") from error
+        except JobTimeoutError:
+            _remaining(deadline)
+            raise
+        _check_cancelled(cancelled)
+        _remaining(deadline)
         available = {
             parts[1]
             for line in result.stdout.splitlines()

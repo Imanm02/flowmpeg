@@ -5,12 +5,19 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+from collections.abc import Sequence
 from typing import Any
 
 _WINDOWS = os.name == "nt"
 _WINDOWS_CREATE_NEW_PROCESS_GROUP = int(
     getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 )
+
+
+def start_process(argv: Sequence[str], **options: Any) -> subprocess.Popen[Any]:
+    """Start an isolated media process with caller-selected pipes."""
+
+    return subprocess.Popen(argv, **options, **popen_group_options())
 
 
 def popen_group_options() -> dict[str, Any]:

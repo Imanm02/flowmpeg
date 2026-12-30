@@ -423,7 +423,7 @@ release assets remain unchanged.
 
 ### Useful next work
 
-- [ ] Cancel HDR capability-listing subprocesses while their output is read,
+- [x] Cancel HDR capability-listing subprocesses while their output is read,
   rather than observing cancellation only between those listings.
 - [ ] Bound FFprobe JSON output and nesting before parsing metadata.
 - [ ] Keep ownership of inherited subprocess pipes after a launcher exits,
