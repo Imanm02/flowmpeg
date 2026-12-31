@@ -176,6 +176,13 @@ escaped JSON strings
 instead of failing the whole request. Such names may not render as readable
 text in a browser. Browsing never renames them or changes their file bytes.
 
+Multi-input fields keep leading and trailing spaces, tabs, and nonbreaking
+spaces in each path. Enter one literal path per line without shell quotes or
+indentation; completely empty lines are ignored. The picker, preset, preview,
+and job submission retain the same values. Literal newlines inside a filename
+cannot be represented by this line-based field; use the Python list API for
+those names. See the [archive filename example](ui-recipes.md#keep-exact-archive-filenames).
+
 ## Preview before running
 
 **Preview command** validates the form and returns the exact Flowmpeg command.
@@ -325,6 +332,17 @@ values. A blank optional field does not keep a value from your last edit.
 Explicit zero, false, empty lists, and **Clear** selections are restored too.
 The Advanced panel stays open if you had opened it.
 
+Adding or importing a preset first checks the complete proposed collection
+against the local preference-storage validator. The same 100-preset and
+64 KiB encoded-document limits apply in browser-only mode. Imports also check
+the incoming list before merging by identifier, and refuse files larger than
+1 MiB before reading them. One invalid entry rejects the whole import and
+leaves existing presets and form values unchanged. If preferences change while
+validation is pending, the UI asks you to retry instead of overwriting them.
+The [review preset example](ui-recipes.md#import-review-presets-without-losing-saved-choices)
+includes copyable JSON and explains field and size limits. Validation does not
+inspect media or start a job.
+
 For repeated lecture extraction, choose **Extract Frames**, leave **Duration**
 blank, and save a preset named `Whole lecture`. Set **Duration** to `10` for a
 short trial. Loading `Whole lecture` clears that trial limit, so its preview
@@ -334,6 +352,11 @@ running the full extraction.
 Favorites, presets, and theme choice are stored in the browser's local
 storage. They stay on that browser profile and are not written to project
 files. Private browsing or cleared site data removes them.
+
+If a browser-storage write fails, changes still work in the current tab and
+the status reports that they were not saved. Export presets before reloading
+to keep those entries. A failed file-backed save does not switch silently to
+browser storage.
 
 Browser storage belongs to the exact address, including its port. A default
 launch can choose a new port and therefore a different storage location. To
@@ -418,6 +441,11 @@ For state-changing requests, a provided Origin must match that local page's
 authority. The launch token is still required. Non-browser clients may omit
 Origin, but must send a valid local Host and the token for protected actions.
 Custom hostnames and reverse-proxy origins are not supported.
+
+The read-only `POST /api/preferences/validate` endpoint also requires the
+session token and these host/origin checks. It validates supplied preference
+data with no file access or job submission, even when file-backed storage is
+disabled.
 
 Headers and a POST body share a 10 second read deadline. Sending a few bytes
 at a time does not restart that clock. Incomplete requests are closed and are

@@ -536,14 +536,14 @@ real child processes, generated lossless frames, and delayed browser requests.
 - [x] Include packaged JavaScript, HTML, and CSS in the default content scan,
   with regression checks for credentials and writing-policy violations.
 
-### Remaining work from this review
+### Follow-up tasks from this review
 
-- [ ] Preserve leading and trailing filename whitespace in multi-input UI
+- [x] Preserve leading and trailing filename whitespace in multi-input UI
   fields. Line parsing must not trim a valid path selected by the picker.
-- [ ] Validate imported presets against the file-backed preference schema
+- [x] Validate imported presets against the file-backed preference schema
   before replacing in-memory state. Nested values or oversized imports must
   not block later saves of otherwise valid favorites and theme changes.
-- [ ] Bound doctor smoke-test output in `_run_captured_process`. Keep existing
+- [x] Bound doctor smoke-test output in `_run_captured_process`. Keep existing
   timeout statuses, and reject oversized FFprobe JSON without parsing a
   truncated response. This helper is separate from live installer output.
 
@@ -556,6 +556,10 @@ The guides cover [source recordings outside owned outputs](docs/streaming.md#rep
 [exact blur boundaries](docs/graph-lab.md#keep-a-fixed-blur-rectangle-on-its-requested-pixels),
 [slow-drive destination selection](docs/ui-recipes.md#choose-a-review-destination-on-a-slow-drive),
 and [presets without browser storage](docs/ui-recipes.md#keep-a-review-preset-when-browser-storage-is-unavailable).
+
+Follow-up examples cover [exact archive filenames](docs/ui-recipes.md#keep-exact-archive-filenames),
+[a copyable review preset](docs/ui-recipes.md#import-review-presets-without-losing-saved-choices),
+and [a bounded lecture-ingest check](docs/installation.md#check-a-deployment-before-uploading-recordings).
 
 ### Verification of this review
 
@@ -589,6 +593,41 @@ also passed.
 These changes are on `main`, not a new release. The published alpha assets
 remain unchanged. No paid service, CI job group, or device-security setting
 was added or changed.
+
+### Three-item completion verification
+
+All three follow-up tasks above are implemented. The
+[completion CI run](https://github.com/Imanm02/flowmpeg/actions/runs/52986772020)
+passed all 13 jobs on code snapshot
+`197761f8e222cbd91ed941b8bf8503fa271e51ba`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,517 passed, three platform-related skips, 90.44 percent coverage |
+| Real-browser interactions | 61 cases passed locally and in Linux CI |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 140 integration cases with two optional-capability skips |
+
+Tests cover exact path values through picker selection, preview, preset
+export/restore, and job submission. Preset checks reject malformed entries,
+nonfinite numbers, count overflow, and Unicode-escaped byte overflow without
+changing the old collection. Browser and file-backed modes both keep later
+theme and favorite saves working. Delayed validation cannot replace a newer
+preference change. The JSON recipe is validated and compiled by a test.
+
+Smoke-test fixtures exercise both pipes in both stages at and above their
+byte limits, timeout cleanup, and invalid probe JSON. A real local doctor
+smoke test also passed. Lint, formatting, Windows/Linux typing, content scans,
+generated references, lockfile checks, and an isolated local wheel install
+passed. The existing source-build workaround for mypy and module-only local
+wheel check remain in use; no application-control setting changed.
+
+Local skips remain the two Windows symlink-permission cases and one
+POSIX-only filename case. Source profiles omit libvmaf and libsvtav1; both ran
+in the local full suite. All follow-up checkboxes are closed at this snapshot.
+The documented current limits still apply. These are development changes on
+`main`; published alpha assets are unchanged.
 
 ## Release gates
 
