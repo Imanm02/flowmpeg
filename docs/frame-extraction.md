@@ -171,6 +171,18 @@ frame exists, and the new marker is ready. A failure removes the created stage
 and keeps the current set. An HLS or DASH directory cannot be replaced by a
 frame workflow.
 
+The source must stay outside the output directory. An owned replacement
+removes the previous set, so using a video stored inside that set is refused
+before extraction starts. For a repeatable incident review, keep the recording
+and images in sibling folders:
+
+```console
+flowmpeg frames recordings/incident.mp4 --start 300 --duration 30 --fps 2 -o incident-review --overwrite
+```
+
+This samples about 60 images and replaces only a matching owned
+`incident-review` directory. The recording remains under `recordings`.
+
 ## Use frame extraction in Python
 
 ```python

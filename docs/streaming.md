@@ -194,6 +194,20 @@ If encoding fails, the current package stays in place and the created stage is
 removed. An HLS-owned directory cannot be replaced by a DASH workflow, or the
 other way around.
 
+Keep source recordings outside the owned output directory. Flowmpeg refuses
+an input inside that directory, including a local `file:` path or a resolved
+symlink. Replacing the directory would otherwise remove the source along with
+the old segments. For a revised lesson, use a separate source folder:
+
+```console
+flowmpeg hls originals/lesson-v2.mp4 -o delivery-hls --overwrite
+```
+
+The source stays under `originals`; only the matching owned HLS set is replaced.
+This is checked when building the workflow and again when running it, since
+relative paths can change meaning after a controller changes its working
+directory.
+
 ## Use package workflows in Python
 
 ```python

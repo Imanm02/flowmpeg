@@ -23,7 +23,7 @@ from flowmpeg.compression import (
 )
 from flowmpeg.errors import GraphError, OutputExistsError, ProbeError
 from flowmpeg.model import expr
-from flowmpeg.pathing import same_destination
+from flowmpeg.pathing import local_path, same_destination
 from flowmpeg.plan import Plan, output
 from flowmpeg.probe import probe
 from flowmpeg.progress import Progress
@@ -210,6 +210,7 @@ class SegmentWorkflow:
         deadline = _deadline(timeout)
         expected_duration = _progress_duration(expected_duration)
         _check_cancelled(cancelled)
+        _check_input_directory(self.source, self.destination)
         workflow = self
         if self.renditions and self.include_audio:
             try:
@@ -230,6 +231,7 @@ class SegmentWorkflow:
         _check_cancelled(cancelled)
         _remaining(deadline)
         target = Path(self.destination).resolve()
+        _check_input_directory(self.source, str(target))
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_owned = _existing_owned_kind(target)
         if existing_owned is not None:
@@ -429,6 +431,7 @@ class FrameWorkflow:
         """Extract frames into a staged owned directory and publish them."""
 
         target = Path(self.destination).resolve()
+        _check_input_directory(self.source, str(target))
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_owned = _existing_owned_kind(target)
         if existing_owned is not None:
@@ -586,6 +589,7 @@ def _validate_workflow(workflow: SegmentWorkflow) -> None:
         raise GraphError("Artifact directories must use local filesystem paths")
     if same_destination(workflow.source, workflow.destination):
         raise GraphError("An artifact directory cannot replace its input")
+    _check_input_directory(workflow.source, workflow.destination)
     if (
         isinstance(workflow.segment_duration, bool)
         or not isinstance(workflow.segment_duration, int | float)
@@ -624,6 +628,7 @@ def _validate_frame_workflow(workflow: FrameWorkflow) -> None:
         raise GraphError("Frame directories must use local filesystem paths")
     if same_destination(workflow.source, workflow.destination):
         raise GraphError("A frame directory cannot replace its input")
+    _check_input_directory(workflow.source, workflow.destination)
     if (workflow.interval is None) == (workflow.fps is None):
         raise GraphError("Choose exactly one frame interval or frame rate")
     if workflow.interval is not None:
@@ -677,6 +682,12 @@ def _nonnegative_finite(name: str, value: float) -> None:
         or value < 0
     ):
         raise GraphError(f"{name} must be nonnegative and finite")
+
+
+def _check_input_directory(source: str, destination: str) -> None:
+    path = local_path(source)
+    if path is not None and path.resolve().is_relative_to(Path(destination).resolve()):
+        raise GraphError("An artifact directory cannot contain its input")
 
 
 def _plan_source(source: str) -> str:
