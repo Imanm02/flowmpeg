@@ -34,6 +34,12 @@ Markdown examples keep their copyable one-line calls. Ruff checks Python
 files; documentation tests parse the Markdown code blocks and build their
 plans separately.
 
+The content scan includes packaged JavaScript, HTML, and CSS as well as Python
+and documentation. For example, a token pasted into `ui/static/app.js` fails
+the same check as one pasted into a Python example. Keep credentials out of
+all tracked text; passing the pattern scan is not a substitute for reviewing
+the staged diff before a commit.
+
 Tests that start FFmpeg use the `integration` marker:
 
 ```console
