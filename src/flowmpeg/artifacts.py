@@ -21,7 +21,7 @@ from flowmpeg.compression import (
     _progress_duration,
     _remaining,
 )
-from flowmpeg.errors import GraphError, OutputExistsError
+from flowmpeg.errors import GraphError, OutputExistsError, ProbeError
 from flowmpeg.model import expr
 from flowmpeg.pathing import same_destination
 from flowmpeg.plan import Plan, output
@@ -212,11 +212,17 @@ class SegmentWorkflow:
         _check_cancelled(cancelled)
         workflow = self
         if self.renditions and self.include_audio:
-            info = probe(
-                _plan_source(self.source),
-                ffprobe=ffprobe,
-                timeout=_probe_limit(deadline, probe_timeout),
-            )
+            try:
+                info = probe(
+                    _plan_source(self.source),
+                    ffprobe=ffprobe,
+                    timeout=_probe_limit(deadline, probe_timeout),
+                    cancelled=cancelled,
+                )
+            except ProbeError:
+                _check_cancelled(cancelled)
+                _remaining(deadline)
+                raise
             _check_cancelled(cancelled)
             _remaining(deadline)
             if not info.audio_streams:

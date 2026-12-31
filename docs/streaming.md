@@ -238,7 +238,9 @@ flowmpeg hls lecture.mp4 --rendition hd:1280:720:2500 sd:640:360:800 --timeout 6
 The probe consumes part of the 600-second budget; it does not add another
 timeout period. If it takes three seconds, encoding gets roughly 597 seconds,
 less preparation time. Both HLS and DASH recheck the deadline before publishing
-the verified artifact set. Cancellation is checked before probing as well.
+the verified artifact set. Cancellation is checked while the audio probe is
+running, not only before and after it. An expired workflow budget is reported
+as a workflow timeout; a shorter probe-only limit remains an inspection error.
 An expired or cancelled staged replacement keeps the existing owned package.
 
 In a Python controller, share a cancellation token with the workflow:
@@ -260,8 +262,10 @@ except JobCancelledError:
 ```
 
 This intentionally cancels before starting, so it does not inspect the input
-or create the destination. During a real encode, a controller thread can call
-`token.cancel()` when the user cancels. Cleanup can take time after a deadline;
+or create the destination. For a slow network-mounted lecture, a controller
+thread can call `token.cancel()` while audio inspection or encoding is still
+running. Cancelling during inspection stops FFprobe without starting FFmpeg
+or creating the destination directory. Cleanup can take time after a deadline;
 the timeout is not an output-duration limit.
 
 ## Current package boundary

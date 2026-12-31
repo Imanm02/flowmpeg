@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -8,10 +10,51 @@ import pytest
 
 from flowmpeg import VideoRendition, artifacts
 from flowmpeg.artifacts import dash_package, hls_package
-from flowmpeg.errors import JobCancelledError, JobTimeoutError
+from flowmpeg.errors import JobCancelledError, JobTimeoutError, ProbeError
 from flowmpeg.plan import Plan
 from flowmpeg.probe import parse_probe_data
 from flowmpeg.runner import RunResult
+
+
+@pytest.mark.parametrize("factory", [hls_package, dash_package])
+@pytest.mark.parametrize("control", ["cancel", "deadline", "probe-timeout"])
+def test_ladder_controls_stop_a_live_audio_inspector(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, factory: Any, control: str
+) -> None:
+    original = subprocess.Popen
+    children: list[subprocess.Popen[bytes]] = []
+
+    def start(argv: Any, **kwargs: Any) -> Any:
+        if argv[0] != "test-ffprobe":
+            return original(argv, **kwargs)
+        child = original(
+            (sys.executable, "-u", "-c", "import time; time.sleep(20)"), **kwargs
+        )
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", start)
+    monkeypatch.setattr(Plan, "run", lambda *a, **k: pytest.fail("No encoder"))
+    target = tmp_path / "new-parent" / "delivery"
+    workflow = factory(
+        "camera.mov", target, renditions=(VideoRendition("sd", 64, 48, 128),)
+    )
+    expected = (
+        JobCancelledError
+        if control == "cancel"
+        else JobTimeoutError
+        if control == "deadline"
+        else ProbeError
+    )
+    with pytest.raises(expected):
+        workflow.run(
+            ffprobe="test-ffprobe",
+            cancelled=(lambda: bool(children)) if control == "cancel" else None,
+            timeout=0.3 if control == "deadline" else 5,
+            probe_timeout=0.3,
+        )
+    assert len(children) == 1 and children[0].poll() is not None
+    assert not target.parent.exists()
 
 
 @pytest.mark.parametrize("factory", [hls_package, dash_package])
