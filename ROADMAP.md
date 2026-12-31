@@ -191,8 +191,9 @@ only a discussion or test placeholder.
   encoders in parallel. Completed final outputs remain after a later failure.
 - The browser UI saves bounded local job history. Unfinished records become
   interrupted after a restart and are never resumed automatically.
-- UI favorites stay in one browser profile. Presets can be exported to and
-  imported from a local JSON file.
+- UI preferences use one browser profile by default. An explicit local
+  preferences file can share them across ports and profiles. Presets can also
+  be exported to and imported from a local JSON file.
 - The path picker is an in-page local browser, not an operating-system file
   dialog.
 
@@ -505,6 +506,89 @@ There are no unchecked roadmap items at this snapshot. That is not a claim
 that every FFmpeg operation or future bug is covered. These remain development
 changes on `main`; published alpha assets are unchanged. Preferences are opt-in,
 process ownership is not a security sandbox, and no paid service was added.
+
+## Media and local-control review
+
+Three reviewers checked media behavior, subprocess handling, and the CLI/UI.
+Confirmed failures were reproduced before their fixes. The new tests include
+real child processes, generated lossless frames, and delayed browser requests.
+
+### Completed fixes
+
+- [x] Cancel adaptive HLS/DASH audio inspection while FFprobe is running, and
+  report an exhausted shared workflow budget as a timeout.
+- [x] Forward quality-check cancellation to both metadata probes before any
+  metric pass starts.
+- [x] Reject artifact destinations containing their own input, including local
+  `file:` paths, before a replacement can remove the source recording.
+- [x] Share frame extraction's deadline across preparation and encoding, then
+  recheck cancellation and time limits before publishing images or markers.
+- [x] Bound CLI/UI version and capability reads, stop inherited-pipe holders
+  on timeout, and reject wrong-tool or empty UI readiness responses.
+- [x] Ignore stale directory listings and folder-creation refreshes after
+  another navigation or a closed/reopened file picker.
+- [x] Compose fixed blur regions at full chroma resolution so odd coordinates
+  stay aligned instead of leaving an intended edge outside the mask.
+- [x] Apply a nonzero radius to the smallest accepted blur rectangles, with
+  real-media coverage at the radius boundary.
+- [x] Keep theme, favorite, and preset controls usable when browser storage
+  writes fail, and distinguish unsaved tab state from persisted preferences.
+- [x] Include packaged JavaScript, HTML, and CSS in the default content scan,
+  with regression checks for credentials and writing-policy violations.
+
+### Remaining work from this review
+
+- [ ] Preserve leading and trailing filename whitespace in multi-input UI
+  fields. Line parsing must not trim a valid path selected by the picker.
+- [ ] Validate imported presets against the file-backed preference schema
+  before replacing in-memory state. Nested values or oversized imports must
+  not block later saves of otherwise valid favorites and theme changes.
+- [ ] Bound doctor smoke-test output in `_run_captured_process`. Keep existing
+  timeout statuses, and reject oversized FFprobe JSON without parsing a
+  truncated response. This helper is separate from live installer output.
+
+### Examples
+
+The guides cover [source recordings outside owned outputs](docs/streaming.md#replace-an-owned-package),
+[cancellable image review](docs/frame-extraction.md#cancel-a-review-without-replacing-its-images),
+[slow quality inspection](docs/quality.md#cancel-a-slow-inspection),
+[deployment tool checks](docs/installation.md#check-a-deployment-before-uploading-recordings),
+[exact blur boundaries](docs/graph-lab.md#keep-a-fixed-blur-rectangle-on-its-requested-pixels),
+[slow-drive destination selection](docs/ui-recipes.md#choose-a-review-destination-on-a-slow-drive),
+and [presets without browser storage](docs/ui-recipes.md#keep-a-review-preset-when-browser-storage-is-unavailable).
+
+### Verification of this review
+
+The [review CI run](https://github.com/Imanm02/flowmpeg/actions/runs/52979157220)
+passed all 13 jobs on code snapshot
+`f77abcfabc62a7fbce7aac3fe9fadb637db44f34`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,463 passed, three platform-related skips, 90.26 percent coverage |
+| Real-browser interactions | 40 cases passed locally and in Linux CI |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 140 integration cases with two optional-capability skips |
+
+The first native pass exposed a stricter blur-radius check in the pinned patch
+releases than in the older local binaries. The follow-up keeps the compatible
+strict bound for normal regions and a nonzero working radius for two-pixel
+regions. Those boundary cases remain enabled on all four source builds.
+
+Local skips are the two Windows symlink-permission cases and one POSIX-only
+filename case. Source profiles still omit libvmaf and libsvtav1; the local
+suite exercised both. Typing passed for Windows and Linux targets with the
+existing source-build workaround for mypy. Lint, formatting, content scans,
+generated references, lockfile validation, and an isolated local wheel check
+passed. Local wheel checks used the module entry point because application
+control blocks unsigned generated launchers; CI checked console launchers too.
+The real local doctor smoke test and the exact privacy-blur capability check
+also passed.
+
+These changes are on `main`, not a new release. The published alpha assets
+remain unchanged. No paid service, CI job group, or device-security setting
+was added or changed.
 
 ## Release gates
 

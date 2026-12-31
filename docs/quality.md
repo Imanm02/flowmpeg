@@ -18,8 +18,8 @@ flowmpeg quality phone-rotated.mov phone-upright.mkv --duration 5 --json
 
 This does not resize either input or make differently framed pictures match.
 Unknown rotation retains the stored grid. Explicit arbitrary-angle rotation
-must be normalized first; non-square-pixel alignment and compared-frame-span
-reporting are still separate roadmap work.
+must be normalized first. The report also checks sample aspect ratios and
+records the compared frame span, as described below.
 
 ```console
 flowmpeg quality reference.mov candidate.mp4
