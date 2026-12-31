@@ -287,6 +287,40 @@ if vmaf_report.vmaf is not None:
     print(vmaf_report.vmaf.score)
 ```
 
+### Cancel a slow inspection
+
+A delivery checker can connect its Stop button to the same cancellation token
+used by both metadata probes and the metric passes. This matters when a camera
+file on a network share is slow to inspect, before PSNR or SSIM has started:
+
+```python
+from threading import Event
+
+from flowmpeg import JobCancelledError, measure_quality
+
+stop = Event()
+# In the application, the Stop button calls stop.set().
+try:
+    report = measure_quality(
+        "camera-master.mov",
+        "upload.mp4",
+        duration=30,
+        probe_timeout=15,
+        timeout=60,
+        cancelled=stop.is_set,
+    )
+    if report.ssim is not None:
+        print(report.ssim.all)
+except JobCancelledError:
+    print("Quality check stopped")
+```
+
+Run the comparison in a worker so the button can remain responsive. A token
+set before the call starts launches no tools. Setting it during either probe
+stops that probe's process tree and prevents the metric passes from starting.
+`probe_timeout` still limits each metadata inspection; `timeout` still limits
+each FFmpeg metric pass, not the entire comparison.
+
 ## Pair quality with media comparison
 
 `quality` decodes frames and compares their pixels or structure. `compare`

@@ -182,12 +182,14 @@ def measure_quality(
         reference_text,
         ffprobe=ffprobe,
         timeout=probe_timeout,
+        cancelled=cancelled,
     )
     check_cancelled()
     candidate_info = probe(
         candidate_text,
         ffprobe=ffprobe,
         timeout=probe_timeout,
+        cancelled=cancelled,
     )
     check_cancelled()
     reference_video = _selected_video(
