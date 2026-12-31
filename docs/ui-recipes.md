@@ -78,6 +78,29 @@ Output: a new MP4 containing the 10 second range that starts at 5 seconds.
 Why I use it: previewing the command makes the time math visible before the
 edit runs.
 
+### Choose a review destination on a slow drive
+
+Input: `master.mov`, with existing folders `reviews/June` and `reviews/July`.
+
+Open **convert**, choose the source, and select **Browse** beside the output
+field. If the drive is slow, you can enter the July folder and press **Go**
+while an earlier June listing is still loading. The picker keeps the latest
+requested folder, even if the June response arrives later.
+
+**Use selected path**, **New folder**, and **Parent** stay disabled while that
+listing loads. If the folder cannot be opened, correct the path and press
+**Go** again. The picker cannot reuse the previous destination after an error.
+
+Once July is shown, enter `review.mp4`, use that path, and preview:
+
+```console
+flowmpeg convert master.mov -o reviews/July/review.mp4
+```
+
+Output: the preview points to `reviews/July/review.mp4`. Closing the picker and
+opening it again also ignores unfinished requests from the previous dialog.
+No encode starts until I choose **Run locally**.
+
 ### Resize for review
 
 Input: `sample.mp4`.

@@ -580,6 +580,7 @@ async function openFileDialog(field, control) {
     control,
     listing: null,
     selected: new Set(),
+    request: null,
   };
   elements.fileDialogTitle.textContent = field.label;
   elements.outputNameField.hidden = field.pathRole !== "output-file";
@@ -591,6 +592,18 @@ async function openFileDialog(field, control) {
 }
 
 async function loadDirectory(path) {
+  const browser = state.fileBrowser;
+  if (!browser || !elements.fileDialog.open) {
+    return;
+  }
+  const request = {};
+  browser.request = request;
+  browser.listing = null;
+  browser.selected.clear();
+  elements.fileSelectionSummary.textContent = "Nothing selected";
+  elements.fileUsePath.disabled = true;
+  elements.fileNewFolder.disabled = true;
+  elements.fileParent.disabled = true;
   elements.fileEntries.replaceChildren();
   const loading = document.createElement("p");
   loading.className = "empty-state";
@@ -601,18 +614,29 @@ async function loadDirectory(path) {
       method: "POST",
       body: JSON.stringify({path: path || null}),
     });
-    state.fileBrowser.listing = listing;
-    state.fileBrowser.selected.clear();
+    if (state.fileBrowser !== browser || browser.request !== request || !elements.fileDialog.open) {
+      return;
+    }
+    browser.listing = listing;
     state.lastDirectory = listing.path;
     elements.fileCurrentPath.value = listing.path;
     elements.fileParent.disabled = !listing.parent;
+    elements.fileUsePath.disabled = false;
+    elements.fileNewFolder.disabled = false;
     renderFileEntries();
   } catch (error) {
+    if (state.fileBrowser !== browser || browser.request !== request || !elements.fileDialog.open) {
+      return;
+    }
     elements.fileEntries.replaceChildren();
     const message = document.createElement("p");
     message.className = "form-errors";
     message.textContent = error.message;
     elements.fileEntries.append(message);
+  } finally {
+    if (state.fileBrowser === browser && browser.request === request) {
+      browser.request = null;
+    }
   }
 }
 
@@ -712,20 +736,27 @@ elements.fileGo.addEventListener("click", () => {
   loadDirectory(elements.fileCurrentPath.value.trim());
 });
 elements.fileNewFolder.addEventListener("click", async () => {
+  const browser = state.fileBrowser;
+  const listing = browser?.listing;
+  if (!listing) {
+    return;
+  }
   const name = window.prompt("New folder name");
-  if (name === null || !state.fileBrowser?.listing) {
+  if (name === null) {
     return;
   }
   try {
     await api("/api/directories", {
       method: "POST",
       body: JSON.stringify({
-        parent: state.fileBrowser.listing.path,
+        parent: listing.path,
         name: name.trim(),
       }),
     });
     showToast("Folder created.");
-    await loadDirectory(state.fileBrowser.listing.path);
+    if (state.fileBrowser === browser && browser.listing === listing && elements.fileDialog.open) {
+      await loadDirectory(listing.path);
+    }
   } catch (error) {
     showToast(error.message);
   }
@@ -738,6 +769,9 @@ elements.fileCurrentPath.addEventListener("keydown", (event) => {
 });
 elements.fileDialogClose.addEventListener("click", closeFileDialog);
 elements.fileCancel.addEventListener("click", closeFileDialog);
+elements.fileDialog.addEventListener("cancel", () => {
+  state.fileBrowser = null;
+});
 elements.fileUsePath.addEventListener("click", () => {
   const browser = state.fileBrowser;
   if (!browser?.listing) {

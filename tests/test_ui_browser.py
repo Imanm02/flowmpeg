@@ -732,3 +732,221 @@ def test_rejected_submission_restores_controls(workbench: Workbench) -> None:
     _expect(page.locator("#run-button")).to_be_enabled()
     _expect(page.locator("#cancel-submission")).to_be_hidden()
     assert not workbench.calls
+
+
+@dataclass
+class DelayedDirectories:
+    page: Any
+    requests: list[tuple[Any, Any]]
+    delivered: set[int]
+
+    def wait_for(self, count: int) -> None:
+        self.page.wait_for_function(
+            "count => window.__flowmpegTestDirectoryCount === count",
+            arg=count,
+            timeout=8_000,
+        )
+        assert len(self.requests) == count
+
+    def release(self, index: int) -> None:
+        route, response = self.requests[index]
+        with self.page.expect_response(
+            lambda received: received.request == route.request
+        ) as received:
+            route.fulfill(response=response)
+        received.value.finished()
+        response.dispose()
+        self.delivered.add(index)
+        self.page.evaluate("() => new Promise(requestAnimationFrame)")
+
+
+@pytest.fixture
+def delayed_directories(workbench: Workbench) -> Iterator[DelayedDirectories]:
+    page = workbench.page
+    pending = DelayedDirectories(page, [], set())
+
+    def hold(route: Any) -> None:
+        pending.requests.append((route, route.fetch(timeout=8_000)))
+        page.evaluate(
+            "count => { window.__flowmpegTestDirectoryCount = count; }",
+            len(pending.requests),
+        )
+
+    page.evaluate("window.__flowmpegTestDirectoryCount = 0")
+    page.route("**/api/files", hold)
+    try:
+        yield pending
+    finally:
+        for index, (route, response) in enumerate(pending.requests):
+            if index not in pending.delivered:
+                with suppress(Exception):
+                    route.abort()
+                with suppress(Exception):
+                    response.dispose()
+        page.unroute("**/api/files", hold)
+
+
+def _browse_output(page: Any) -> None:
+    page.locator(".path-control").filter(has=page.locator("#field-output")).get_by_role(
+        "button", name="Browse"
+    ).click()
+
+
+def _request_directory(page: Any, path: Path) -> None:
+    page.locator("#file-current-path").fill(str(path))
+    page.locator("#file-go").click()
+
+
+@pytest.mark.parametrize("old_path_missing", [False, True])
+@pytest.mark.parametrize("release_old_first", [False, True])
+def test_picker_keeps_newest_directory_response(
+    workbench: Workbench,
+    delayed_directories: DelayedDirectories,
+    old_path_missing: bool,
+    release_old_first: bool,
+) -> None:
+    page = workbench.page
+    older, newer = workbench.root / "older", workbench.root / "newer"
+    if not old_path_missing:
+        older.mkdir()
+    newer.mkdir()
+    _choose(page, "grid")
+    _browse_output(page)
+    delayed_directories.wait_for(1)
+    delayed_directories.release(0)
+    _request_directory(page, older)
+    delayed_directories.wait_for(2)
+    _request_directory(page, newer)
+    delayed_directories.wait_for(3)
+    _expect(page.locator("#file-use-path")).to_be_disabled()
+    _expect(page.locator("#file-new-folder")).to_be_disabled()
+    _expect(page.locator("#file-parent")).to_be_disabled()
+    if release_old_first:
+        delayed_directories.release(1)
+        _expect(page.locator("#file-use-path")).to_be_disabled()
+        _expect(page.locator("#file-entries")).to_contain_text("Loading local paths")
+        delayed_directories.release(2)
+    else:
+        delayed_directories.release(2)
+        delayed_directories.release(1)
+    _expect(page.locator("#file-current-path")).to_have_value(str(newer))
+    _expect(page.locator("#file-entries .form-errors")).to_have_count(0)
+    _expect(page.locator("#file-use-path")).to_be_enabled()
+    page.locator("#output-file-name").fill("review.mp4")
+    page.locator("#file-use-path").click()
+    _expect(page.locator("#field-output")).to_have_value(str(newer / "review.mp4"))
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("close_action", ["cancel", "escape", "close"])
+def test_picker_ignores_response_from_an_earlier_dialog(
+    workbench: Workbench,
+    delayed_directories: DelayedDirectories,
+    close_action: str,
+) -> None:
+    page = workbench.page
+    newer = workbench.root / "newer"
+    newer.mkdir()
+    _choose(page, "grid")
+    _browse_output(page)
+    delayed_directories.wait_for(1)
+    if close_action == "escape":
+        page.keyboard.press("Escape")
+    else:
+        page.locator(
+            "#file-cancel" if close_action == "cancel" else "#file-dialog-close"
+        ).click()
+    _expect(page.locator("#file-dialog")).not_to_be_visible()
+    _browse_output(page)
+    delayed_directories.wait_for(2)
+    delayed_directories.release(1)
+    _request_directory(page, newer)
+    delayed_directories.wait_for(3)
+    delayed_directories.release(2)
+    delayed_directories.release(0)
+    _expect(page.locator("#file-current-path")).to_have_value(str(newer))
+    page.locator("#output-file-name").fill("review.mp4")
+    page.locator("#file-use-path").click()
+    _expect(page.locator("#field-output")).to_have_value(str(newer / "review.mp4"))
+    assert not workbench.calls
+
+
+def test_failed_picker_navigation_cannot_use_the_previous_directory(
+    workbench: Workbench, delayed_directories: DelayedDirectories
+) -> None:
+    page = workbench.page
+    _choose(page, "grid")
+    _browse_output(page)
+    delayed_directories.wait_for(1)
+    delayed_directories.release(0)
+    page.locator("#output-file-name").fill("review.mp4")
+    _expect(page.locator("#file-use-path")).to_be_enabled()
+    _request_directory(page, workbench.root / "missing")
+    delayed_directories.wait_for(2)
+    delayed_directories.release(1)
+    _expect(page.locator("#file-entries")).to_contain_text("directory does not exist")
+    _expect(page.locator("#file-use-path")).to_be_disabled()
+    _expect(page.locator("#file-new-folder")).to_be_disabled()
+    page.evaluate(
+        "document.querySelector('#file-use-path').dispatchEvent(new MouseEvent('click'))"
+    )
+    _expect(page.locator("#field-output")).to_have_value("")
+    _request_directory(page, workbench.root)
+    delayed_directories.wait_for(3)
+    delayed_directories.release(2)
+    _expect(page.locator("#file-use-path")).to_be_enabled()
+    page.locator("#file-use-path").click()
+    _expect(page.locator("#field-output")).to_have_value(
+        str(workbench.root / "review.mp4")
+    )
+    assert not workbench.calls
+
+
+def test_old_folder_creation_does_not_refresh_a_reopened_picker(
+    workbench: Workbench, delayed_directories: DelayedDirectories
+) -> None:
+    page = workbench.page
+    destination = workbench.root / "destination"
+    destination.mkdir()
+    pending: list[tuple[Any, Any]] = []
+
+    def hold_creation(route: Any) -> None:
+        pending.append((route, route.fetch(timeout=8_000)))
+        page.evaluate("window.__flowmpegTestCreationHeld = true")
+
+    _choose(page, "grid")
+    _browse_output(page)
+    delayed_directories.wait_for(1)
+    delayed_directories.release(0)
+    page.route("**/api/directories", hold_creation)
+    try:
+        page.once("dialog", lambda dialog: dialog.accept("created"))
+        page.locator("#file-new-folder").click()
+        page.wait_for_function("() => window.__flowmpegTestCreationHeld === true")
+        page.locator("#file-cancel").click()
+        _browse_output(page)
+        delayed_directories.wait_for(2)
+        delayed_directories.release(1)
+        _request_directory(page, destination)
+        delayed_directories.wait_for(3)
+        delayed_directories.release(2)
+        route, response = pending.pop()
+        with page.expect_response(
+            lambda received: received.request == route.request
+        ) as received:
+            route.fulfill(response=response)
+        received.value.finished()
+        response.dispose()
+        page.evaluate("() => new Promise(requestAnimationFrame)")
+        assert (workbench.root / "created").is_dir()
+        assert len(delayed_directories.requests) == 3
+        _expect(page.locator("#file-current-path")).to_have_value(str(destination))
+        _expect(page.locator("#file-use-path")).to_be_enabled()
+    finally:
+        for route, response in pending:
+            with suppress(Exception):
+                route.abort()
+            with suppress(Exception):
+                response.dispose()
+        page.unroute("**/api/directories", hold_creation)
+    assert not workbench.calls
