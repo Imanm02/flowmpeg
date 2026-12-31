@@ -728,15 +728,20 @@ def blur_region(
         _require_video(clip).filter("format", pix_fmts="yuv444p").split()
     )
     region = crop_video(region_source, width=width, height=height, x=x, y=y)
+    tiny_region = min(width, height) == 2
+    if tiny_region:
+        region = region.filter("scale", width * 2, height * 2, flags="neighbor")
     region = region.filter(
         "boxblur",
-        luma_radius=expr(f"min({radius},floor(min(w,h)/2))"),
+        luma_radius=expr(f"min({radius},floor((min(w,h)-1)/2))"),
         luma_power=power,
-        chroma_radius=expr(f"min({radius},floor(min(cw,ch)/2))"),
+        chroma_radius=expr(f"min({radius},floor((min(cw,ch)-1)/2))"),
         chroma_power=power,
-        alpha_radius=expr(f"min({radius},floor(min(w,h)/2))"),
+        alpha_radius=expr(f"min({radius},floor((min(w,h)-1)/2))"),
         alpha_power=power,
     )
+    if tiny_region:
+        region = region.filter("scale", width, height, flags="area")
     overlay_options: dict[str, FilterValue] = {
         "x": x,
         "y": y,

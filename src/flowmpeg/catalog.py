@@ -1119,7 +1119,9 @@ _COMMAND_REQUIREMENTS = {
         *_MP4,
         "filter:boxblur",
         "filter:crop",
+        "filter:format",
         "filter:overlay",
+        "filter:scale",
         "filter:split",
     ),
     "reverse-clip": _requirements(

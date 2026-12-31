@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from flowmpeg import GraphError, probe, shortcuts
+from flowmpeg import ExecutionError, GraphError, probe, shortcuts
+from flowmpeg.catalog import command_spec
 
 
 def test_blur_keeps_full_resolution_until_after_compositing() -> None:
@@ -28,6 +29,37 @@ def test_blur_keeps_full_resolution_until_after_compositing() -> None:
     assert "overlay=x=5:y=5:shortest=1:eof_action=repeat:format=yuv444" in graph
     argv = plan.raw_argv()
     assert argv[argv.index("-pix_fmt") + 1] == "yuv420p"
+
+
+@pytest.mark.parametrize(("width", "height"), [(2, 2), (2, 3), (3, 2), (4, 4)])
+def test_tiny_blur_regions_have_a_nonzero_portable_working_radius(
+    width: int, height: int
+) -> None:
+    graph = shortcuts.blur_region(
+        "camera.mkv",
+        "private.mp4",
+        x=5,
+        y=5,
+        width=width,
+        height=height,
+        radius=1,
+        include_audio=False,
+    ).filter_graph()
+    assert graph is not None
+    assert r"luma_radius=min(1\,floor((min(w\,h)-1)/2))" in graph
+    if min(width, height) == 2:
+        expand = f"scale={width * 2}:{height * 2}:flags=neighbor"
+        restore = f"scale={width}:{height}:flags=area"
+        assert graph.index("crop=") < graph.index(expand) < graph.index("boxblur=")
+        assert graph.index("boxblur=") < graph.index(restore) < graph.index("overlay=")
+    else:
+        assert "scale=" not in graph
+
+
+def test_blur_declares_its_tiny_region_scale_requirement() -> None:
+    spec = command_spec("blur-region")
+    assert spec is not None
+    assert {"filter:scale", "filter:format"} <= set(spec.requirements)
 
 
 @pytest.mark.integration
@@ -91,7 +123,10 @@ def test_blur_changes_exactly_the_requested_luma_rectangle(
             ),
         ),
     )
-    lossless.run(ffmpeg=ffmpeg, timeout=15)
+    try:
+        lossless.run(ffmpeg=ffmpeg, timeout=15)
+    except ExecutionError as error:
+        pytest.fail(error.stderr)
 
     def luma(path: Path) -> bytes:
         return subprocess.run(
@@ -121,7 +156,10 @@ def test_blur_changes_exactly_the_requested_luma_rectangle(
         inside = x <= column < x + width and y <= row < y + height
         assert (before != after) == inside, (column, row, before, after)
 
-    plan.run(ffmpeg=ffmpeg, timeout=15)
+    try:
+        plan.run(ffmpeg=ffmpeg, timeout=15)
+    except ExecutionError as error:
+        pytest.fail(error.stderr)
     video = probe(target, ffprobe=ffprobe).video_streams[0]
     assert (video.width, video.height, video.pixel_format) == (32, 32, "yuv420p")
 

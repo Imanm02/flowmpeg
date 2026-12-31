@@ -103,7 +103,7 @@ Exact needs are checked by `flowmpeg doctor --command NAME`.
 | `fade-edges` | `fade` | media | video | `creator`, `silent-input` | `video-effects` | `encoder:aac`, `encoder:libx264`, `filter:afade`, `filter:asetpts`, `filter:atrim`, `filter:fade`, `filter:setpts`, `filter:trim`, `muxer:mp4` |
 | `adjust-colors` | `color` | media | video | `creator` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:eq`, `muxer:mp4` |
 | `sharpen` | none | media | video | `creator` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:unsharp`, `muxer:mp4` |
-| `blur-region` | `privacy-blur` | media | video | `creator`, `privacy`, `silent-input` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:boxblur`, `filter:crop`, `filter:overlay`, `filter:split`, `muxer:mp4` |
+| `blur-region` | `privacy-blur` | media | video | `creator`, `privacy`, `silent-input` | `creator-video` | `encoder:aac`, `encoder:libx264`, `filter:boxblur`, `filter:crop`, `filter:format`, `filter:overlay`, `filter:scale`, `filter:split`, `muxer:mp4` |
 | `reverse-clip` | `reverse` | media | video | `creator`, `silent-input` | `reverse` | `encoder:aac`, `encoder:libx264`, `filter:areverse`, `filter:asetpts`, `filter:atrim`, `filter:reverse`, `filter:setpts`, `filter:trim`, `muxer:mp4` |
 
 ## Images (7)

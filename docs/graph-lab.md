@@ -41,10 +41,18 @@ the blur. This prevents the overlay from rounding the rectangle to the input's
 subsampled chroma grid. The final MP4 still uses yuv420p for player support;
 lossy encoding can change pixels outside the mask too.
 
-The radius must be at most half the smaller side, rounded down. Even a
-2 by 2 rectangle with `--radius 1` applies a radius of one instead of silently
-disabling the blur. That small region is a geometry check, not a useful mask
-for hiding a person's identity.
+The requested radius must be at most half the smaller side, rounded down.
+For normal regions, the effective filter radius is capped strictly below
+that half-side boundary to support the pinned FFmpeg patch releases. The
+[FFmpeg 7.1.6 radius check](https://github.com/FFmpeg/FFmpeg/blob/n7.1.6/libavfilter/boxblur.c)
+rejects equality at that boundary.
+
+When a region has a two-pixel side, Flowmpeg first doubles the cropped grid
+with nearest-neighbor scaling, applies the blur, then reduces it to the
+requested size with area scaling. A 2 by 2 rectangle with `--radius 1` therefore
+has a nonzero blur without asking FFmpeg to process an invalid kernel. That
+small region is a geometry check, not a useful mask for hiding a person's
+identity.
 
 The rectangle must fit within the source frame and stays fixed for the whole
 clip. It does not track a moving face. Leave a margin and watch the complete
