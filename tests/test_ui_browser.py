@@ -950,3 +950,155 @@ def test_old_folder_creation_does_not_refresh_a_reopened_picker(
                 response.dispose()
         page.unroute("**/api/directories", hold_creation)
     assert not workbench.calls
+
+
+@pytest.mark.parametrize("error_name", ["SecurityError", "QuotaExceededError", "Error"])
+def test_storage_write_failures_keep_preferences_usable_in_the_current_tab(
+    workbench: Workbench, error_name: str
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.evaluate(
+        """name => {
+            Storage.prototype.setItem = function() {
+                throw name === 'Error' ? new Error('Storage failed')
+                    : new DOMException('Storage denied', name);
+            };
+        }""",
+        error_name,
+    )
+    page.locator("#theme-select").select_option("dark")
+    _expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    _expect(page.locator("#preferences-status")).to_contain_text("Unsaved changes")
+    page.locator("#favorite-button").click()
+    _expect(page.locator("#favorite-button")).to_have_text("Remove favorite")
+    _expect(page.locator("#preferences-status")).to_contain_text("Unsaved changes")
+    page.once("dialog", lambda dialog: dialog.accept("This tab"))
+    page.locator("#save-preset").click()
+    _expect(page.locator("#toast-region")).to_contain_text(
+        "Preset added in this tab only"
+    )
+    preset_id = page.locator("#preset-select option").last.get_attribute("value")
+    assert preset_id
+    page.locator("#field-output").fill("changed.mp4")
+    page.locator("#preset-select").select_option(preset_id)
+    _expect(page.locator("#field-output")).to_have_value(
+        str(workbench.root / "review.mp4")
+    )
+    with page.expect_download() as download:
+        page.locator("#export-presets").click()
+    exported = json.loads(Path(download.value.path()).read_text(encoding="utf-8"))
+    assert len(exported) == 1
+    assert exported[0]["name"] == "This tab"
+    page.locator("#delete-preset").click()
+    _expect(page.locator("#preset-select option")).to_have_count(1)
+    _expect(page.locator("#toast-region")).to_contain_text(
+        "Preset removed in this tab only"
+    )
+    _import_presets(page, exported)
+    _expect(page.locator("#preset-select option")).to_have_count(2)
+    _expect(page.locator("#preferences-status")).to_contain_text(
+        "may be lost on reload"
+    )
+    assert "Preset saved" not in page.locator("#toast-region").inner_text()
+    assert "Favorite saved" not in page.locator("#toast-region").inner_text()
+    page.reload()
+    _expect(page.locator("#connection-status")).to_contain_text("Ready, version")
+    _expect(page.locator("#theme-select")).to_have_value("system")
+    _expect(page.locator("html")).not_to_have_attribute("data-theme", "dark")
+    _expect(page.locator("#favorite-button")).to_have_text("Save favorite")
+    _expect(page.locator("#preset-select option")).to_have_count(1)
+    _fill_media(workbench)
+    page.locator("#preview-button").click()
+    _expect(page.locator("#command-preview")).to_contain_text("remove-audio")
+    assert not workbench.calls
+
+
+def test_successful_storage_write_does_not_hide_another_unsaved_preference(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    page.evaluate(
+        """() => {
+            window.__flowmpegOriginalSetItem = Storage.prototype.setItem;
+            Storage.prototype.setItem = function(key, value) {
+                if (key === 'flowmpeg-theme') {
+                    throw new DOMException('Storage full', 'QuotaExceededError');
+                }
+                window.__flowmpegOriginalSetItem.call(this, key, value);
+            };
+        }"""
+    )
+    page.locator("#theme-select").select_option("dark")
+    page.locator("#favorite-button").click()
+    _expect(page.locator("#favorite-button")).to_have_text("Remove favorite")
+    _expect(page.locator("#preferences-status")).to_contain_text("Unsaved changes")
+    page.evaluate(
+        "() => { Storage.prototype.setItem = window.__flowmpegOriginalSetItem; }"
+    )
+    page.locator("#theme-select").select_option("light")
+    _expect(page.locator("#preferences-status")).to_have_text(
+        "Preferences saved in this browser."
+    )
+    page.reload()
+    _expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    _expect(page.locator("#favorite-button")).to_have_text("Remove favorite")
+    assert not workbench.calls
+
+
+def test_failed_file_preference_save_does_not_fall_back_to_browser_storage(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    writes: list[dict[str, Any]] = []
+
+    def file_preferences(route: Any) -> None:
+        if route.request.method == "GET":
+            route.fulfill(
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "enabled": True,
+                        "values": {"theme": "system", "favorites": [], "presets": []},
+                        "warning": None,
+                    }
+                ),
+            )
+        else:
+            writes.append(route.request.post_data_json)
+            route.fulfill(
+                status=503,
+                content_type="application/json",
+                body=json.dumps({"message": "The local preference file is read-only"}),
+            )
+
+    page.route("**/api/preferences", file_preferences)
+    page.reload()
+    _expect(page.locator("#connection-status")).to_contain_text("Ready, version")
+    _choose(page, "remove-audio")
+    page.evaluate(
+        """() => {
+            window.__flowmpegBrowserWrites = 0;
+            Storage.prototype.setItem = function() {
+                window.__flowmpegBrowserWrites += 1;
+                throw new Error('The file backend must not write browser storage');
+            };
+        }"""
+    )
+    page.locator("#theme-select").select_option("dark")
+    page.locator("#favorite-button").click()
+    page.once("dialog", lambda dialog: dialog.accept("Unsaved file preset"))
+    page.locator("#save-preset").click()
+    _expect(page.locator("#preferences-status")).to_contain_text(
+        "Preferences were not saved"
+    )
+    _expect(page.locator("#preferences-status")).to_contain_text("read-only")
+    _expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    _expect(page.locator("#favorite-button")).to_have_text("Remove favorite")
+    _expect(page.locator("#preset-select option")).to_have_count(2)
+    assert page.evaluate("window.__flowmpegBrowserWrites") == 0
+    assert page.context.storage_state()["origins"] == []
+    assert len(writes) == 3
+    assert not workbench.calls

@@ -12,6 +12,31 @@ flowmpeg ui
 
 ## Recipes
 
+### Keep a review preset when browser storage is unavailable
+
+Input: `lecture.mov`, with **remove-audio** selected in the UI.
+
+Choose `muted.mp4` as the output and save a preset named `Lecture review`.
+If the browser blocks storage or has no space left, the preset still works
+in the current tab. Favorites and theme changes also take effect there.
+The status reports that the changes were not saved, rather than claiming they
+will survive a reload.
+
+Select **Export presets** before closing or reloading the page. The downloaded
+`flowmpeg-presets.json` contains the current presets, including unsaved ones.
+Use **Import presets** in a later session to restore them. Theme and favorites
+are not part of that export.
+
+To save preferences in an explicit local file instead of browser storage:
+
+```console
+flowmpeg ui --preferences-file private-ui.json
+```
+
+Output: a reusable preset export, or an opt-in preferences file. A failed save
+to that file remains visible as an error; it does not silently switch to
+browser storage. Neither method starts a media job by itself.
+
 ### Create demo media
 
 Input: an empty folder such as `flowmpeg-demo`.
