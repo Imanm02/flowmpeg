@@ -127,11 +127,15 @@ class Workbench:
     release_jobs: threading.Event
     release_response: threading.Event
     submission_seen: threading.Event
+    preferences: PreferencesFile | None = None
 
 
 @pytest.fixture
 def workbench(
-    browser_engine: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    browser_engine: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> Iterator[Workbench]:
     calls: list[tuple[str, ...]] = []
     release_jobs, release_response, submission_seen = (
@@ -175,7 +179,18 @@ def workbench(
         ToolReadiness("ffmpeg", ToolState.READY),
         ToolReadiness("ffprobe", ToolState.READY),
     )
-    app = TestApplication(build_ui_schema(), UiSession.create(), manager, lambda: ready)
+    preferences = (
+        PreferencesFile(tmp_path / "preferences.json")
+        if getattr(request, "param", False)
+        else None
+    )
+    app = TestApplication(
+        build_ui_schema(),
+        UiSession.create(),
+        manager,
+        lambda: ready,
+        preferences=preferences,
+    )
     server = create_server(UiAddress(port=0), app)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -196,7 +211,13 @@ def workbench(
         page.goto(base)
         _expect(page.locator("#connection-status")).to_contain_text("Ready, version")
         yield Workbench(
-            page, tmp_path, calls, release_jobs, release_response, submission_seen
+            page,
+            tmp_path,
+            calls,
+            release_jobs,
+            release_response,
+            submission_seen,
+            preferences,
         )
         assert errors == []
     finally:
@@ -207,6 +228,8 @@ def workbench(
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+        if preferences is not None:
+            preferences.close()
 
 
 @dataclass
@@ -1185,4 +1208,280 @@ def test_nonpath_multi_value_options_still_trim_lines(workbench: Workbench) -> N
         "sd:640:360:800",
         "hd:1280:720:2500",
     ]
+    assert not workbench.calls
+
+
+def _upload_preset_bytes(page: Any, payload: bytes) -> None:
+    with page.expect_file_chooser() as chooser:
+        page.locator("#import-presets").click()
+    chooser.value.set_files(
+        {
+            "name": "presets.json",
+            "mimeType": "application/json",
+            "buffer": payload,
+        }
+    )
+
+
+def _exported_presets(page: Any) -> list[dict[str, Any]]:
+    with page.expect_download() as download:
+        page.locator("#export-presets").click()
+    values = json.loads(Path(download.value.path()).read_text(encoding="utf-8"))
+    assert isinstance(values, list)
+    assert all(isinstance(value, dict) for value in values)
+    return values
+
+
+def _wait_for_preset_save(workbench: Workbench) -> None:
+    if workbench.preferences is not None:
+        _expect(workbench.page.locator("#preferences-status")).to_have_text(
+            "Preferences saved on this computer."
+        )
+
+
+@pytest.mark.parametrize("workbench", [False, True], indirect=True)
+@pytest.mark.parametrize("invalid", ["nested", "long-field", "bytes", "infinite"])
+def test_rejected_import_keeps_presets_and_later_saves_work(
+    workbench: Workbench, invalid: str
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    original = [
+        {
+            "id": "saved",
+            "name": "Saved review",
+            "command": "remove-audio",
+            "values": {"source": "lecture.mov", "output": "muted.mp4"},
+        }
+    ]
+    _import_presets(page, original)
+    _wait_for_preset_save(workbench)
+    before = workbench.preferences.path.read_bytes() if workbench.preferences else None
+    bad_choices: dict[str, dict[str, Any]] = {
+        "nested": {"source": {"nested": True}},
+        "long-field": {"source": "x" * 4097},
+        "bytes": {str(index): "\u00e9" * 4000 for index in range(3)},
+        "infinite": {"factor": "OVERFLOW_NUMBER"},
+    }
+    bad_values = bad_choices[invalid]
+    incoming = [
+        {
+            "id": "valid",
+            "name": "Valid incoming",
+            "command": "remove-audio",
+            "values": {},
+        },
+        {
+            "id": "bad",
+            "name": "Bad incoming",
+            "command": "remove-audio",
+            "values": bad_values,
+        },
+    ]
+    payload = (
+        json.dumps(incoming, ensure_ascii=False)
+        .replace('"OVERFLOW_NUMBER"', "1e999")
+        .encode()
+    )
+    _upload_preset_bytes(page, payload)
+    _expect(page.locator("#toast-region")).to_contain_text("Existing presets were kept")
+    _expect(page.locator("#import-presets")).to_be_enabled()
+    assert _exported_presets(page) == original
+    _expect(page.locator("#field-output")).to_have_value(
+        str(workbench.root / "review.mp4")
+    )
+    if workbench.preferences is not None:
+        assert workbench.preferences.path.read_bytes() == before
+    page.locator("#theme-select").select_option("dark")
+    page.locator("#favorite-button").click()
+    _wait_for_preset_save(workbench)
+    if workbench.preferences is not None:
+        assert workbench.preferences.values["presets"] == original
+        assert workbench.preferences.values["theme"] == "dark"
+        assert "remove-audio" in workbench.preferences.values["favorites"]
+    else:
+        assert (
+            page.evaluate("JSON.parse(localStorage.getItem('flowmpeg-presets'))")
+            == original
+        )
+        assert page.evaluate("localStorage.getItem('flowmpeg-theme')") == "dark"
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("workbench", [False, True], indirect=True)
+def test_import_and_new_preset_respect_the_merged_count_limit(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    original = [
+        {
+            "id": str(index),
+            "name": f"Review {index}",
+            "command": "remove-audio",
+            "values": {},
+        }
+        for index in range(100)
+    ]
+    _import_presets(page, original)
+    _wait_for_preset_save(workbench)
+    incoming = [
+        {"id": "overflow", "name": "Overflow", "command": "remove-audio", "values": {}}
+    ]
+    _upload_preset_bytes(page, json.dumps(incoming).encode())
+    _expect(page.locator("#toast-region")).to_contain_text("at most 100 presets")
+    assert _exported_presets(page) == original
+    page.once("dialog", lambda dialog: dialog.accept("One too many"))
+    page.locator("#save-preset").click()
+    _expect(page.locator("#toast-region")).to_contain_text("Preset was not added")
+    assert _exported_presets(page) == original
+    replacement = {**original[0], "name": "Revised review"}
+    _import_presets(page, [replacement])
+    _wait_for_preset_save(workbench)
+    assert _exported_presets(page) == [replacement, *original[1:]]
+    assert not workbench.calls
+
+
+def test_raw_preset_file_limit_is_checked_before_reading(workbench: Workbench) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    page.evaluate("""() => {
+        window.__presetFileReads = 0;
+        File.prototype.text = async function() {
+            window.__presetFileReads += 1;
+            throw new Error('Oversized file must not be read');
+        };
+    }""")
+    _upload_preset_bytes(page, b" " * 1_048_577)
+    _expect(page.locator("#toast-region")).to_contain_text("cannot exceed 1 MiB")
+    assert page.evaluate("window.__presetFileReads") == 0
+    _expect(page.locator("#preset-select option")).to_have_count(1)
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("change", ["theme", "favorite", "preset"])
+def test_import_does_not_overwrite_preferences_changed_during_validation(
+    workbench: Workbench, change: str
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    original = [
+        {"id": "saved", "name": "Saved review", "command": "remove-audio", "values": {}}
+    ]
+    _import_presets(page, original)
+    pending: list[tuple[Any, Any]] = []
+    released: set[int] = set()
+    page.evaluate("window.__presetChecks = 0")
+
+    def hold(route: Any) -> None:
+        pending.append((route, route.fetch(timeout=8_000)))
+        page.evaluate("count => { window.__presetChecks = count; }", len(pending))
+
+    def wait_for(count: int) -> None:
+        page.wait_for_function("count => window.__presetChecks === count", arg=count)
+
+    def release(index: int) -> None:
+        route, response = pending[index]
+        route.fulfill(response=response)
+        response.dispose()
+        released.add(index)
+
+    page.route("**/api/preferences/validate", hold)
+    try:
+        incoming = [
+            {
+                "id": "incoming",
+                "name": "Incoming",
+                "command": "remove-audio",
+                "values": {},
+            }
+        ]
+        _upload_preset_bytes(page, json.dumps(incoming).encode())
+        wait_for(1)
+        release(0)
+        wait_for(2)
+        if change == "theme":
+            page.locator("#theme-select").select_option("dark")
+        elif change == "favorite":
+            page.locator("#favorite-button").click()
+        else:
+            page.once("dialog", lambda dialog: dialog.accept("New saved review"))
+            page.locator("#save-preset").click()
+            wait_for(3)
+            release(2)
+            _expect(page.locator("#preset-select option")).to_have_count(3)
+        release(1)
+        _expect(page.locator("#toast-region")).to_contain_text(
+            "Preferences changed while checking"
+        )
+        exported = _exported_presets(page)
+        assert not any(preset["id"] == "incoming" for preset in exported)
+        assert exported[0] == original[0]
+        if change == "preset":
+            assert len(exported) == 2 and exported[1]["name"] == "New saved review"
+        else:
+            assert exported == original
+    finally:
+        for index, (route, response) in enumerate(pending):
+            if index not in released:
+                with suppress(Exception):
+                    route.abort()
+                response.dispose()
+        page.unroute("**/api/preferences/validate", hold)
+    assert not workbench.calls
+
+
+def test_unavailable_preset_validation_does_not_replace_existing_presets(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    original = [
+        {"id": "saved", "name": "Saved", "command": "remove-audio", "values": {}}
+    ]
+    _import_presets(page, original)
+    page.route(
+        "**/api/preferences/validate",
+        lambda route: route.fulfill(
+            status=503,
+            content_type="application/json",
+            body=json.dumps({"message": "Unavailable"}),
+        ),
+    )
+    _upload_preset_bytes(page, json.dumps(original).encode())
+    _expect(page.locator("#toast-region")).to_contain_text(
+        "could not be read or checked"
+    )
+    assert _exported_presets(page) == original
+    _expect(page.locator("#import-presets")).to_be_enabled()
+    assert not workbench.calls
+
+
+def test_import_skips_valid_unknown_commands_but_rejects_malformed_ones(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    known = {"id": "saved", "name": "Saved", "command": "remove-audio", "values": {}}
+    unknown = {
+        "id": "future",
+        "name": "Future",
+        "command": "future-command",
+        "values": {},
+    }
+    _upload_preset_bytes(page, json.dumps([known, unknown]).encode())
+    _expect(page.locator("#toast-region")).to_contain_text("1 presets imported")
+    assert _exported_presets(page) == [known]
+    _upload_preset_bytes(
+        page,
+        json.dumps(
+            [
+                {**known, "name": "Must not replace"},
+                {**unknown, "values": {"source": {"nested": True}}},
+            ]
+        ).encode(),
+    )
+    _expect(page.locator("#toast-region")).to_contain_text("Existing presets were kept")
+    assert _exported_presets(page) == [known]
     assert not workbench.calls

@@ -203,6 +203,43 @@ function isPreset(value) {
   );
 }
 
+class PresetValidationError extends Error {}
+
+function preferenceValues(presets = state.presets) {
+  return {
+    theme: elements.themeSelect.value,
+    favorites: [...state.favorites].sort(),
+    presets,
+  };
+}
+
+async function validatePresetDocument(presets) {
+  const body = JSON.stringify(preferenceValues(presets), (key, value) => {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new PresetValidationError("Preset numbers must be finite.");
+    }
+    return value;
+  });
+  await api("/api/preferences/validate", {method: "POST", body});
+}
+
+async function checkPresetChange(presets) {
+  const previous = JSON.stringify(preferenceValues());
+  await validatePresetDocument(presets);
+  if (JSON.stringify(preferenceValues()) !== previous) {
+    throw new PresetValidationError("Preferences changed while checking presets. Try again.");
+  }
+}
+
+function presetFailureReason(error) {
+  if (error instanceof SyntaxError) {
+    return "Use a valid JSON array of preset objects.";
+  }
+  return error instanceof PresetValidationError || [400, 413].includes(error.status)
+    ? error.message
+    : "The file or preferences could not be read or checked.";
+}
+
 function loadPresets() {
   try {
     const values = JSON.parse(localStorage.getItem("flowmpeg-presets") || "[]");
@@ -235,11 +272,7 @@ function saveBrowserPreference(key, value) {
 
 function savePreferences() {
   const revision = ++state.preferenceRevision;
-  const body = JSON.stringify({
-    theme: elements.themeSelect.value,
-    favorites: [...state.favorites].sort(),
-    presets: state.presets,
-  });
+  const body = JSON.stringify(preferenceValues());
   elements.preferencesStatus.textContent = "Saving local preferences...";
   state.preferenceWrites = state.preferenceWrites.then(async () => {
     await api("/api/preferences", {method: "POST", body});
@@ -269,7 +302,7 @@ function renderPresetOptions() {
   elements.deletePreset.disabled = true;
 }
 
-elements.savePreset.addEventListener("click", () => {
+elements.savePreset.addEventListener("click", async () => {
   if (!state.selectedCommand) {
     return;
   }
@@ -277,12 +310,19 @@ elements.savePreset.addEventListener("click", () => {
   if (!name?.trim()) {
     return;
   }
-  state.presets.push({
+  const presets = [...state.presets, {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name: name.trim(),
     command: state.selectedCommand.name,
     values: collectValues(),
-  });
+  }];
+  try {
+    await checkPresetChange(presets);
+  } catch (error) {
+    showToast(`Preset was not added. ${presetFailureReason(error)}`);
+    return;
+  }
+  state.presets = presets;
   const saved = savePresets();
   renderPresetOptions();
   showToast(state.preferencesEnabled
@@ -344,29 +384,36 @@ elements.presetFile.addEventListener("change", async () => {
   if (!file) {
     return;
   }
+  elements.importPresets.disabled = true;
   try {
+    if (file.size > 1_048_576) {
+      throw new PresetValidationError("Preset files cannot exceed 1 MiB.");
+    }
     const parsed = JSON.parse(await file.text());
     if (!Array.isArray(parsed)) {
-      throw new Error("preset file must be an array");
+      throw new PresetValidationError("The preset file must contain a JSON array.");
     }
-    const imported = parsed.filter(
-      (preset) => isPreset(preset) && presetCommandExists(preset),
-    );
+    await validatePresetDocument(parsed);
+    const imported = parsed.filter(presetCommandExists);
     if (!imported.length) {
-      throw new Error("preset file did not contain usable presets");
+      throw new PresetValidationError("The file has no presets for commands in this version.");
     }
     const merged = new Map(state.presets.map((preset) => [preset.id, preset]));
     for (const preset of imported) {
       merged.set(preset.id, preset);
     }
-    state.presets = [...merged.values()];
+    const presets = [...merged.values()];
+    await checkPresetChange(presets);
+    state.presets = presets;
     const saved = savePresets();
     renderPresetOptions();
     showToast(!state.preferencesEnabled && !saved
       ? `${imported.length} presets imported in this tab only; export before reloading.`
       : `${imported.length} presets imported.`);
-  } catch {
-    showToast("Preset file could not be imported.");
+  } catch (error) {
+    showToast(`Preset file could not be imported. ${presetFailureReason(error)} Existing presets were kept.`);
+  } finally {
+    elements.importPresets.disabled = false;
   }
 });
 

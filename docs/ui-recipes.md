@@ -37,6 +37,65 @@ Output: a reusable preset export, or an opt-in preferences file. A failed save
 to that file remains visible as an error; it does not silently switch to
 browser storage. Neither method starts a media job by itself.
 
+### Import review presets without losing saved choices
+
+Save this JSON as `review-presets.json`, then choose **Import presets**:
+
+```json
+[
+  {
+    "id": "archive-review",
+    "name": "Archive review",
+    "command": "grid",
+    "values": {
+      "sources": ["cam-a.mov", "cam-b.mov"],
+      "columns": 2,
+      "output": "review.mp4"
+    }
+  }
+]
+```
+
+Select **grid**, then load **Archive review** from the preset menu. The inputs,
+column count, and output field are restored. The command to preview is:
+
+```console
+flowmpeg grid cam-a.mov cam-b.mov --columns 2 -o review.mp4
+```
+
+Input: two existing camera recordings. Output after I choose **Run locally**:
+a two-column review video. Importing or validating the preset starts no media
+job and does not inspect those recordings.
+
+The local server checks the incoming list and the complete merged collection
+with the same validator used by file-backed preferences. This check also runs
+when browser storage is selected. No preset data is sent to a hosted service.
+Matching identifiers replace existing presets; new identifiers add entries.
+
+| Limit | What it means |
+|---|---|
+| 1 MiB import file | Larger files are refused before reading their contents |
+| 100 presets | The incoming list and merged collection must each fit |
+| 64 KiB preferences document | Includes theme, favorites, and storage metadata, with Unicode escaped as in the local file |
+| Flat field values | Text, finite numbers, booleans, null, or lists of text; nested objects are rejected |
+| Bounded text and lists | At most 256 fields per preset, 4096 characters per text value, and 1000 strings per list |
+
+A malformed entry rejects the whole import, including any valid entries beside
+it. The existing presets, form values, and saved file stay unchanged. The error
+message names the failed limit when one is known. A number such as `1e999` is
+rejected rather than silently becoming null during transfer.
+
+Valid presets for commands missing from this version are ignored. Duplicate
+identifiers within the imported file are invalid. A failed local validation
+request also keeps the old collection. If preferences change while checking
+an import, the UI asks me to try again instead of overwriting those changes.
+Creating a preset from the form checks the merged count and byte budget too.
+
+Storage errors after a valid import still use the normal unsaved-state warning.
+Export presets before closing the tab if a save failed. Validation checks the
+preference format, not whether a media option is appropriate; preview the
+loaded form before running it.
+
 ### Create demo media
 
 Input: an empty folder such as `flowmpeg-demo`.

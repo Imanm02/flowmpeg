@@ -13,7 +13,7 @@ from flowmpeg.ui.files import create_directory, list_directory
 from flowmpeg.ui.http_types import ApiResponse, json_response
 from flowmpeg.ui.invocation import parse_invocation
 from flowmpeg.ui.jobs import JobManager, JobQueueFullError
-from flowmpeg.ui.preferences import PreferencesFile
+from flowmpeg.ui.preferences import PreferencesFile, encode_preferences
 from flowmpeg.ui.preview import preview_invocation
 from flowmpeg.ui.readiness import SystemReadiness, check_readiness
 from flowmpeg.ui.request_data import decode_json_body
@@ -139,6 +139,14 @@ class UiApplication:
                     "warning": self.preferences_warning,
                 }
             ).with_security_headers()
+        if method == "POST" and path == "/api/preferences/validate":
+            try:
+                encode_preferences(decode_json_body(body))
+            except (ValueError, RecursionError) as error:
+                return json_response(
+                    {"error": "invalid-preferences", "message": str(error)}, status=400
+                ).with_security_headers()
+            return json_response({"valid": True}).with_security_headers()
         if method == "POST" and path == "/api/preferences":
             if self.preferences is None:
                 return json_response(

@@ -82,6 +82,24 @@ def _validate(value: Any) -> dict[str, Any]:
     return value
 
 
+def encode_preferences(values: Any) -> bytes:
+    """Validate the storage schema and byte budget without accessing files."""
+
+    validated = _validate(values)
+    raw = json.dumps(
+        {
+            "application": "flowmpeg-ui-preferences",
+            "schema_version": 1,
+            "preferences": validated,
+        },
+        ensure_ascii=True,
+        allow_nan=False,
+    ).encode("utf-8")
+    if len(raw) > MAX_PREFERENCES_BYTES:
+        raise ValueError("Preferences exceed their 64 KiB byte limit")
+    return raw
+
+
 class PreferencesFile:
     """Persist only explicit UI choices, never job state or startup actions."""
 
@@ -136,18 +154,7 @@ class PreferencesFile:
             raise
 
     def save(self, values: Any) -> None:
-        validated = _validate(values)
-        raw = json.dumps(
-            {
-                "application": "flowmpeg-ui-preferences",
-                "schema_version": 1,
-                "preferences": validated,
-            },
-            ensure_ascii=True,
-            allow_nan=False,
-        ).encode("utf-8")
-        if len(raw) > MAX_PREFERENCES_BYTES:
-            raise ValueError("Preferences exceed their 64 KiB byte limit")
+        raw = encode_preferences(values)
         with self._writer:
             if self._lock.closed:
                 raise ValueError("Preferences storage is closed")
