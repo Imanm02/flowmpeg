@@ -724,7 +724,9 @@ def blur_region(
     if radius > min(width, height) // 2:
         raise GraphError("Blur radius cannot exceed half the smaller region side")
     clip = _media_with_optional_audio(source, include_audio)
-    base, region_source = _require_video(clip).split()
+    base, region_source = (
+        _require_video(clip).filter("format", pix_fmts="yuv444p").split()
+    )
     region = crop_video(region_source, width=width, height=height, x=x, y=y)
     region = region.filter(
         "boxblur",
@@ -735,7 +737,20 @@ def blur_region(
         alpha_radius=expr(f"min({radius},floor((min(w,h)-1)/2))"),
         alpha_power=power,
     )
-    video = overlay_video(base, region, x=x, y=y, shortest=True)
+    overlay_options: dict[str, FilterValue] = {
+        "x": x,
+        "y": y,
+        "shortest": True,
+        "eof_action": "repeat",
+        "format": "yuv444",
+    }
+    (video,) = apply_filter(
+        (base, region),
+        "overlay",
+        output_kinds=(StreamKind.VIDEO,),
+        options=overlay_options,
+    )
+    assert isinstance(video, VideoStream)
     return _web_plan(Clip(video, clip.audio), to, (source,), preset, overwrite)
 
 

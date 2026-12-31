@@ -27,6 +27,24 @@ Exact describes the rectangle geometry; it does not restore colour detail
 missing from a subsampled input. Convert to a 4:4:4 format before cropping if
 your analysis needs full-resolution chroma.
 
+## Keep a fixed blur rectangle on its requested pixels
+
+For an interview review, a rectangle may start on an odd pixel coordinate:
+
+```console
+flowmpeg blur-region interview.mp4 --x 101 --y 73 --width 151 --height 99 --radius 12 -o private.mp4
+```
+
+The mask starts at (101, 73) and covers 151 by 99 pixels. Flowmpeg converts the
+composition to full-resolution chroma before splitting, cropping, and applying
+the blur. This prevents the overlay from rounding the rectangle to the input's
+subsampled chroma grid. The final MP4 still uses yuv420p for player support;
+lossy encoding can change pixels outside the mask too.
+
+The rectangle must fit within the source frame and stays fixed for the whole
+clip. It does not track a moving face. Leave a margin and watch the complete
+result before sharing. Blur alone is not a guarantee of anonymity.
+
 ## Put a logo over scaled video
 
 ```python
