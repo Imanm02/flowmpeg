@@ -2282,29 +2282,21 @@ def test_smoke_report_bounds_encode_time(
     assert report["reason"] == "Encode exceeded 2 seconds"
 
 
-def test_captured_process_stops_tree_on_timeout(
+def test_captured_process_uses_bounded_capture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class Process:
-        returncode = None
+    def capture(argv: tuple[str, ...], **kwargs: object) -> None:
+        assert argv == ("ffmpeg", "-version")
+        assert kwargs["timeout"] == 3
+        assert kwargs["stdout_limit"] == 65_536
+        assert kwargs["stderr_limit"] == 131_072
+        raise JobTimeoutError("Smoke test timed out")
 
-        def communicate(self, *, timeout: float) -> tuple[str, str]:
-            raise subprocess.TimeoutExpired("ffmpeg", timeout)
+    monkeypatch.setattr(cli, "capture_text", capture)
 
-    process = Process()
-    stopped: list[tuple[object, float]] = []
-    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
-
-    def stop(item: object, grace: float) -> bool:
-        stopped.append((item, grace))
-        return True
-
-    monkeypatch.setattr(cli, "stop_process_tree", stop)
-
-    with pytest.raises(subprocess.TimeoutExpired):
+    with pytest.raises(subprocess.TimeoutExpired) as caught:
         cli._run_captured_process(("ffmpeg", "-version"), timeout=3)
-
-    assert stopped == [(process, 2.0)]
+    assert isinstance(caught.value.__cause__, JobTimeoutError)
 
 
 @pytest.mark.integration

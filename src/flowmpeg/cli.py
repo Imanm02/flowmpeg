@@ -5137,7 +5137,7 @@ def _smoke_report(
                 "reason": f"Encode exceeded {timeout:g} seconds",
                 "video": None,
             }
-        except OSError as error:
+        except (FlowmpegError, OSError) as error:
             return {
                 "ok": False,
                 "status": "encode-error",
@@ -5175,7 +5175,7 @@ def _smoke_report(
                 "reason": f"Probe exceeded {timeout:g} seconds",
                 "video": None,
             }
-        except OSError as error:
+        except (FlowmpegError, OSError) as error:
             return {
                 "ok": False,
                 "status": "probe-error",
@@ -5194,7 +5194,7 @@ def _smoke_report(
             payload = json.loads(inspected.stdout)
             streams = payload.get("streams")
             video = streams[0] if isinstance(streams, list) and streams else None
-        except (json.JSONDecodeError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             video = None
         expected = {"codec_name": "mpeg4", "width": 16, "height": 16}
         if video != expected:
@@ -5217,25 +5217,17 @@ def _run_captured_process(
     *,
     timeout: float,
 ) -> subprocess.CompletedProcess[str]:
-    process = start_process(
-        argv,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        shell=False,
-    )
     try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        stop_process_tree(process, min(timeout, 2.0))
-        raise
-    finally:
-        release_process_tree(process)
-    if process.returncode is None:
-        raise OSError("Process ended without a return code")
-    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+        return capture_text(
+            argv,
+            tool="Media tool",
+            activity="smoke test",
+            timeout=timeout,
+            stdout_limit=65_536,
+            stderr_limit=131_072,
+        )
+    except JobTimeoutError as error:
+        raise subprocess.TimeoutExpired(argv, timeout) from error
 
 
 def _feature_report(

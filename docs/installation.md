@@ -380,4 +380,18 @@ their launcher already exited. Deliberately detached POSIX sessions are
 outside that ownership. These checks do not install packages or change device
 security settings. The smoke test encodes only its temporary generated frame.
 
+For an unattended lecture-ingest station, keep its diagnostic report as JSON:
+
+```console
+flowmpeg doctor --smoke-test --timeout 5 --require web-video --json
+```
+
+Each smoke-test stage keeps at most 64 KiB of standard output and 128 KiB of
+diagnostics. Oversized output stops that stage and reports `encode-error` or
+`probe-error`; truncated probe JSON is never parsed. Time limits still report
+`encode-timeout` or `probe-timeout`. A failed smoke test returns exit code 3.
+The temporary frame and container are removed on either success or failure,
+so this check can run before importing real recordings without creating a
+delivery file.
+
 The [error guide](errors.md) covers Flowmpeg identifiers and FFmpeg failures.
