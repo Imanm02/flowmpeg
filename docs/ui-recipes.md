@@ -330,6 +330,30 @@ Output: a two-column MP4 grid built from the selected videos.
 Why I use it: the multi-input field is easier to review than a hand-built
 filter graph.
 
+### Keep exact archive filenames
+
+Some archive filenames contain a leading space or a space after the extension.
+In a multi-file field such as **grid** Sources, put one literal path on each
+line. Do not add shell quotes or indent the lines. Spaces, tabs, and nonbreaking
+spaces at either edge are part of that path; only completely empty lines are
+ignored. Files selected with **Browse** follow the same rule.
+
+For example, these two filenames keep the spaces inside the quotes:
+
+```console
+flowmpeg grid " camera one.mov " "tape.mov " -o archive-review.mp4
+```
+
+Input: the two existing files with those exact names. Output: one review grid.
+The preview, saved preset, and local run all use the same paths. The operating
+system must support the names; Windows may normalize trailing spaces when
+creating ordinary files. This change does not rename a file or change those
+filesystem rules.
+
+The line-based field cannot represent a literal newline inside one filename;
+use the Python list API for that case. Non-path lists, such as HLS rendition
+settings, still trim whitespace around each value.
+
 ### Make a short GIF
 
 Input: `sample.mp4`.

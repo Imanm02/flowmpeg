@@ -554,7 +554,9 @@ function createFieldControl(field) {
   if (field.multiple) {
     const textarea = document.createElement("textarea");
     textarea.rows = 3;
-    textarea.placeholder = "One path per line";
+    textarea.placeholder = field.pathRole === "none"
+      ? "One value per line"
+      : "One literal path per line; spaces are kept";
     return textarea;
   }
   if (field.kind === "choice") {
@@ -853,7 +855,7 @@ function collectValues() {
     if (field.multiple) {
       const items = control.value
         .split(/\r?\n/)
-        .map((value) => value.trim())
+        .map((value) => field.pathRole === "none" ? value.trim() : value)
         .filter(Boolean);
       if (items.length) {
         values[field.name] = items;

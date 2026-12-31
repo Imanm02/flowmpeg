@@ -1102,3 +1102,87 @@ def test_failed_file_preference_save_does_not_fall_back_to_browser_storage(
     assert page.context.storage_state()["origins"] == []
     assert len(writes) == 3
     assert not workbench.calls
+
+
+@pytest.mark.parametrize("edge", [" ", "\t", "\u00a0"])
+def test_multi_input_paths_keep_edge_whitespace_through_presets_and_run(
+    workbench: Workbench, edge: str
+) -> None:
+    page = workbench.page
+    paths = [f"{edge}camera one.mov{edge}", f"tape.mov{edge}"]
+    _choose(page, "grid")
+    page.locator("#field-sources").fill("\n" + "\r\n".join(paths) + "\n")
+    page.locator("#field-output").fill(str(workbench.root / "review.mp4"))
+    with page.expect_request("**/api/preview") as request:
+        page.locator("#preview-button").click()
+    assert request.value.post_data_json["values"]["sources"] == paths
+    _expect(page.locator("#copy-command")).to_be_enabled()
+    page.once("dialog", lambda dialog: dialog.accept("Exact archive paths"))
+    page.locator("#save-preset").click()
+    with page.expect_download() as download:
+        page.locator("#export-presets").click()
+    exported = json.loads(Path(download.value.path()).read_text(encoding="utf-8"))
+    assert exported[0]["values"]["sources"] == paths
+    page.locator("#field-sources").fill("different.mov")
+    page.locator("#preset-select").select_option(label="Exact archive paths")
+    _expect(page.locator("#field-sources")).to_have_value("\n".join(paths))
+    page.locator("#run-button").click()
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
+    assert workbench.calls[0][1:3] == tuple(paths)
+
+
+def test_picker_keeps_exact_multi_input_paths(workbench: Workbench) -> None:
+    page = workbench.page
+    paths = [str(workbench.root / " camera.mov "), str(workbench.root / "tape.mov ")]
+
+    def listing(route: Any) -> None:
+        route.fulfill(
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "path": str(workbench.root),
+                    "parent": None,
+                    "truncated": False,
+                    "entries": [
+                        {
+                            "name": f"Clip {index}",
+                            "path": path,
+                            "directory": False,
+                            "size": 1,
+                        }
+                        for index, path in enumerate(paths)
+                    ],
+                }
+            ),
+        )
+
+    page.route("**/api/files", listing)
+    _choose(page, "grid")
+    page.locator(".path-control").filter(
+        has=page.locator("#field-sources")
+    ).get_by_role("button", name="Browse").click()
+    for index in range(2):
+        page.locator(".file-entry").nth(index).click()
+    page.locator("#file-use-path").click()
+    page.locator("#field-output").fill(str(workbench.root / "review.mp4"))
+    with page.expect_request("**/api/preview") as request:
+        page.locator("#preview-button").click()
+    assert request.value.post_data_json["values"]["sources"] == paths
+    assert not workbench.calls
+
+
+def test_nonpath_multi_value_options_still_trim_lines(workbench: Workbench) -> None:
+    page = workbench.page
+    _choose(page, "package-hls")
+    _fill_media(workbench)
+    control = page.locator("#field-renditions")
+    if not control.is_visible():
+        page.locator("#advanced-section summary").click()
+    control.fill("  sd:640:360:800  \n\t hd:1280:720:2500 \t\n\n")
+    with page.expect_request("**/api/preview") as request:
+        page.locator("#preview-button").click()
+    assert request.value.post_data_json["values"]["renditions"] == [
+        "sd:640:360:800",
+        "hd:1280:720:2500",
+    ]
+    assert not workbench.calls
