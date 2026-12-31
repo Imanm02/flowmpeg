@@ -430,6 +430,9 @@ class FrameWorkflow:
     ) -> FrameSet:
         """Extract frames into a staged owned directory and publish them."""
 
+        deadline = _deadline(timeout)
+        expected_duration = _progress_duration(expected_duration)
+        _check_cancelled(cancelled)
         target = Path(self.destination).resolve()
         _check_input_directory(self.source, str(target))
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -452,13 +455,16 @@ class FrameWorkflow:
         work_root.mkdir()
         published = False
         try:
+            _check_cancelled(cancelled)
             encoding = self.plan(work_root).run(
                 ffmpeg=ffmpeg,
                 cancelled=cancelled,
                 on_progress=on_progress,
                 expected_duration=expected_duration,
-                timeout=timeout,
+                timeout=_remaining(deadline),
             )
+            _check_cancelled(cancelled)
+            _remaining(deadline)
             files = _artifact_files(work_root)
             if not files:
                 raise GraphError("FFmpeg did not create any frame images")
@@ -468,6 +474,8 @@ class FrameWorkflow:
                 files,
                 pattern=self.pattern_name,
             )
+            _check_cancelled(cancelled)
+            _remaining(deadline)
             if work_root != target:
                 _publish_replacement(work_root, target)
             published = True

@@ -207,6 +207,26 @@ print(len(result.files))
 `FrameSet.files` contains final paths after staged replacement. Its embedded
 `RunResult.outputs` contains the same final image paths.
 
+## Cancel a review without replacing its images
+
+For a large incident review, give the whole extraction a wall-clock budget:
+
+```console
+flowmpeg frames recordings/incident.mp4 --interval 2 --timeout 120 -o incident-review --overwrite
+```
+
+Preparation and encoding share the 120-second budget. Flowmpeg rechecks it,
+and the cancellation token, after encoding and before publishing the new
+marker and images. If either control stops a replacement, the previous owned
+image set remains in place. A new cancelled job leaves no partial image set.
+This limit does not select two minutes of source footage; use `--duration`
+when that is the intended cut.
+
+In Python, pass `cancelled=token.is_cancelled` to `workflow.run`, where `token`
+is a `flowmpeg.CancellationToken` shared with the application's Cancel button.
+An already-cancelled job creates no output or parent directory. Cleanup after
+a running job stops can take time beyond the requested budget.
+
 ## Real-world starting points
 
 | Use case | Starting command | Expected result |
