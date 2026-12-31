@@ -2697,12 +2697,12 @@ def test_windows_installer_uses_exact_winget_package(
     ("failure", "status"),
     [
         (PermissionError(), "permission-denied"),
-        (subprocess.TimeoutExpired("ffmpeg", 1), "timeout"),
+        (JobTimeoutError("Version check timed out"), "timeout"),
         (OSError(), "unusable"),
     ],
 )
 def test_tool_report_describes_start_failures(
-    failure: OSError | subprocess.TimeoutExpired,
+    failure: OSError | JobTimeoutError,
     status: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2711,7 +2711,7 @@ def test_tool_report_describes_start_failures(
     def fail(*args: object, **kwargs: object) -> None:
         raise failure
 
-    monkeypatch.setattr(subprocess, "run", fail)
+    monkeypatch.setattr(cli, "capture_text", fail)
 
     assert cli._tool_report("ffmpeg", 1)["status"] == status
 
@@ -2721,8 +2721,8 @@ def test_tool_report_keeps_failure_code_and_reason(
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda executable: "tool")
     monkeypatch.setattr(
-        subprocess,
-        "run",
+        cli,
+        "capture_text",
         lambda *args, **kwargs: subprocess.CompletedProcess(
             args[0],
             2,
@@ -2745,8 +2745,8 @@ def test_tool_report_rejects_a_different_ffmpeg_program(
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda executable: "ffplay")
     monkeypatch.setattr(
-        subprocess,
-        "run",
+        cli,
+        "capture_text",
         lambda *args, **kwargs: subprocess.CompletedProcess(
             args[0],
             0,

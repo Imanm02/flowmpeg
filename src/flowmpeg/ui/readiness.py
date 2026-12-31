@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from dataclasses import dataclass
 from enum import Enum
 
+from flowmpeg.capture import capture_text
 from flowmpeg.diagnostics import redact_text
+from flowmpeg.errors import (
+    AnalysisLimitError,
+    BinaryNotFoundError,
+    BinaryUnusableError,
+    JobTimeoutError,
+)
 
 
 class ToolState(str, Enum):
@@ -53,31 +59,35 @@ def check_tool(name: str, timeout: float = 3.0) -> ToolReadiness:
     if path is None:
         return ToolReadiness(name, ToolState.MISSING)
     try:
-        completed = subprocess.run(
+        completed = capture_text(
             (path, "-version"),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            tool=name,
+            activity="version check",
             timeout=timeout,
-            check=False,
-            shell=False,
+            stdout_limit=131_072,
+            stderr_limit=131_072,
         )
-    except subprocess.TimeoutExpired:
+    except JobTimeoutError:
         return ToolReadiness(
             name,
             ToolState.TIMEOUT,
             path=path,
             reason=f"Version check exceeded {timeout:g} seconds",
         )
-    except OSError as error:
+    except (
+        AnalysisLimitError,
+        BinaryNotFoundError,
+        BinaryUnusableError,
+        OSError,
+    ) as error:
+        cause = error.__cause__ if isinstance(error.__cause__, OSError) else error
         return ToolReadiness(
             name,
             ToolState.UNUSABLE,
             path=path,
-            reason=redact_text(str(error))[:400] or None,
+            reason=redact_text(str(cause))[:400] or None,
         )
-    lines = completed.stdout.strip().splitlines()
+    lines = (completed.stdout or completed.stderr).strip().splitlines()
     version = lines[0][:400] if lines else None
     if completed.returncode != 0:
         reason_lines = redact_text(completed.stderr).strip().splitlines()
@@ -88,6 +98,14 @@ def check_tool(name: str, timeout: float = 3.0) -> ToolReadiness:
             path=path,
             version=version,
             reason=reason,
+        )
+    if version is None or not version.lower().startswith(f"{name.lower()} version "):
+        return ToolReadiness(
+            name,
+            ToolState.UNUSABLE,
+            path=path,
+            version=version,
+            reason=f"Expected {name} version output",
         )
     return ToolReadiness(
         name,

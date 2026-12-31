@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from flowmpeg.errors import JobTimeoutError
 from flowmpeg.ui.readiness import (
     SystemReadiness,
     ToolReadiness,
@@ -42,7 +43,7 @@ def test_check_tool_keeps_the_version_line(
 ) -> None:
     monkeypatch.setattr("flowmpeg.ui.readiness.shutil.which", lambda value: value)
     monkeypatch.setattr(
-        "flowmpeg.ui.readiness.subprocess.run",
+        "flowmpeg.ui.readiness.capture_text",
         lambda *args, **kwargs: subprocess.CompletedProcess(
             args[0], 0, stdout="ffmpeg version 8.0\nconfiguration", stderr=""
         ),
@@ -59,7 +60,7 @@ def test_check_tool_reports_nonzero_version_check(
 ) -> None:
     monkeypatch.setattr("flowmpeg.ui.readiness.shutil.which", lambda value: value)
     monkeypatch.setattr(
-        "flowmpeg.ui.readiness.subprocess.run",
+        "flowmpeg.ui.readiness.capture_text",
         lambda *args, **kwargs: subprocess.CompletedProcess(
             args[0], 1, stdout="", stderr="cannot start"
         ),
@@ -76,10 +77,10 @@ def test_check_tool_reports_timeout(
 ) -> None:
     def timeout(*args: object, **kwargs: object) -> None:
         del args, kwargs
-        raise subprocess.TimeoutExpired(("ffmpeg",), 2)
+        raise JobTimeoutError("ffmpeg version check timed out")
 
     monkeypatch.setattr("flowmpeg.ui.readiness.shutil.which", lambda value: value)
-    monkeypatch.setattr("flowmpeg.ui.readiness.subprocess.run", timeout)
+    monkeypatch.setattr("flowmpeg.ui.readiness.capture_text", timeout)
 
     result = check_tool("ffmpeg", timeout=2)
 

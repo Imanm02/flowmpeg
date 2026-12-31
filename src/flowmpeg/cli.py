@@ -42,6 +42,7 @@ from flowmpeg.batch import (
     run_batch,
 )
 from flowmpeg.black import BlackReport, detect_black
+from flowmpeg.capture import capture_text
 from flowmpeg.catalog import CATEGORIES, COMMAND_CATALOG, TAGS, command_spec
 from flowmpeg.comparison import MediaComparison, MediaSummary, compare_media
 from flowmpeg.compression import TargetSizeWorkflow, shrink_to_size
@@ -49,6 +50,7 @@ from flowmpeg.crop_detection import CropReport, detect_crop
 from flowmpeg.demo import generate_demo_media
 from flowmpeg.diagnostics import display_argv, redact_text
 from flowmpeg.errors import (
+    AnalysisLimitError,
     BinaryNotFoundError,
     BinaryUnusableError,
     CompilationError,
@@ -5020,26 +5022,15 @@ def _tool_report(
             "reason": None,
         }
     try:
-        completed = subprocess.run(
+        completed = capture_text(
             (path, "-version"),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            tool=expected_tool or executable,
+            activity="version check",
             timeout=timeout,
-            check=False,
-            shell=False,
+            stdout_limit=131_072,
+            stderr_limit=131_072,
         )
-    except PermissionError as error:
-        return {
-            "ok": False,
-            "status": "permission-denied",
-            "path": path,
-            "version": None,
-            "returncode": None,
-            "reason": redact_text(str(error))[:400] or None,
-        }
-    except subprocess.TimeoutExpired:
+    except JobTimeoutError:
         return {
             "ok": False,
             "status": "timeout",
@@ -5048,14 +5039,22 @@ def _tool_report(
             "returncode": None,
             "reason": f"Version check timed out after {timeout:g} seconds",
         }
-    except OSError as error:
+    except (
+        AnalysisLimitError,
+        BinaryNotFoundError,
+        BinaryUnusableError,
+        OSError,
+    ) as error:
+        cause = error.__cause__ if isinstance(error.__cause__, OSError) else error
         return {
             "ok": False,
-            "status": "unusable",
+            "status": "permission-denied"
+            if isinstance(cause, PermissionError)
+            else "unusable",
             "path": path,
             "version": None,
             "returncode": None,
-            "reason": redact_text(str(error))[:400] or None,
+            "reason": redact_text(str(cause))[:400] or None,
         }
     version_text = completed.stdout or completed.stderr
     first_line = version_text.splitlines()[0] if version_text else None
@@ -5262,17 +5261,15 @@ def _requirements_state(
 
 def _listing(executable: str, option: str, timeout: float) -> str | None:
     try:
-        completed = subprocess.run(
+        completed = capture_text(
             (executable, "-hide_banner", option),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            tool="ffmpeg",
+            activity="capability check",
             timeout=timeout,
-            check=False,
-            shell=False,
+            stdout_limit=4_194_304,
+            stderr_limit=131_072,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (FlowmpegError, OSError):
         return None
     if completed.returncode != 0:
         return None

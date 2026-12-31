@@ -341,12 +341,12 @@ previous `FLOWMPEG_PYTHON` value unless it has since been changed manually.
 
 | Status | Meaning | First check |
 | --- | --- | --- |
-| `ready` | The executable returned its version | Run `flowmpeg doctor` |
+| `ready` | The executable returned the requested tool's version | Run `flowmpeg doctor` |
 | `missing` | The executable was not found on `PATH` | Open a new terminal or install FFmpeg |
 | `permission-denied` | The path exists but cannot be executed | Check file and security permissions |
 | `timeout` | The version command did not finish in time | Increase `--timeout` and test the executable directly |
 | `failed` | The executable started and returned an error | Run its `-version` command directly |
-| `unusable` | The operating system could not start the file | Check architecture and file integrity |
+| `unusable` | Startup failed, version identity was wrong, or output exceeded its limit | Check architecture, file integrity, and wrapper output |
 
 Examples:
 
@@ -356,5 +356,28 @@ flowmpeg doctor --timeout 30
 ffmpeg -version
 ffprobe -version
 ```
+
+### Check a deployment before uploading recordings
+
+On a workstation that uses a launcher script or custom media-tool build, start
+with read-only checks and then run a tiny encode:
+
+```console
+flowmpeg setup --timeout 5
+flowmpeg doctor --timeout 5 --smoke-test
+```
+
+The five-second limit applies to each check, not the complete doctor report.
+Version checks keep at most 128 KiB from each output pipe. Capability checks
+keep at most 4 MiB of standard output and 128 KiB of diagnostics. A hung tool
+or oversized listing produces a failed check instead of retaining unlimited
+output. The UI's readiness check also rejects an empty response or a different
+program, such as FFplay, even when it exits with code zero.
+
+Launcher scripts should keep the media process in the foreground. Flowmpeg
+owns ordinary descendants and can stop them when a check times out, even if
+their launcher already exited. Deliberately detached POSIX sessions are
+outside that ownership. These checks do not install packages or change device
+security settings. The smoke test encodes only its temporary generated frame.
 
 The [error guide](errors.md) covers Flowmpeg identifiers and FFmpeg failures.
