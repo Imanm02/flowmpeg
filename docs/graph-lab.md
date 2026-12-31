@@ -41,6 +41,11 @@ the blur. This prevents the overlay from rounding the rectangle to the input's
 subsampled chroma grid. The final MP4 still uses yuv420p for player support;
 lossy encoding can change pixels outside the mask too.
 
+The radius must be at most half the smaller side, rounded down. Even a
+2 by 2 rectangle with `--radius 1` applies a radius of one instead of silently
+disabling the blur. That small region is a geometry check, not a useful mask
+for hiding a person's identity.
+
 The rectangle must fit within the source frame and stays fixed for the whole
 clip. It does not track a moving face. Leave a margin and watch the complete
 result before sharing. Blur alone is not a guarantee of anonymity.

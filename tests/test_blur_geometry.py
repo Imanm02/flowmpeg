@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from flowmpeg import probe, shortcuts
+from flowmpeg import GraphError, probe, shortcuts
 
 
 def test_blur_keeps_full_resolution_until_after_compositing() -> None:
@@ -32,11 +32,19 @@ def test_blur_keeps_full_resolution_until_after_compositing() -> None:
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("x", "y", "width", "height"),
-    [(5, 5, 15, 15), (4, 5, 16, 15), (4, 4, 16, 16)],
+    ("x", "y", "width", "height", "radius"),
+    [
+        (5, 5, 15, 15, 3),
+        (4, 5, 16, 15, 3),
+        (4, 4, 16, 16, 3),
+        (5, 5, 2, 2, 1),
+        (5, 5, 3, 3, 1),
+        (4, 4, 4, 4, 2),
+        (5, 5, 2, 3, 1),
+    ],
 )
 def test_blur_changes_exactly_the_requested_luma_rectangle(
-    tmp_path: Path, x: int, y: int, width: int, height: int
+    tmp_path: Path, x: int, y: int, width: int, height: int, radius: int
 ) -> None:
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if ffmpeg is None or ffprobe is None:
@@ -69,7 +77,7 @@ def test_blur_changes_exactly_the_requested_luma_rectangle(
         y=y,
         width=width,
         height=height,
-        radius=3,
+        radius=radius,
         include_audio=False,
     )
     lossless_target = tmp_path / "private-lossless.mkv"
@@ -116,3 +124,23 @@ def test_blur_changes_exactly_the_requested_luma_rectangle(
     plan.run(ffmpeg=ffmpeg, timeout=15)
     video = probe(target, ffprobe=ffprobe).video_streams[0]
     assert (video.width, video.height, video.pixel_format) == (32, 32, "yuv420p")
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "radius"),
+    [(2, 2, 2), (3, 3, 2), (4, 4, 3), (1, 2, 1)],
+)
+def test_blur_rejects_radius_above_half_the_smaller_side(
+    width: int, height: int, radius: int
+) -> None:
+    with pytest.raises(GraphError, match="half the smaller region side"):
+        shortcuts.blur_region(
+            "camera.mkv",
+            "private.mp4",
+            x=5,
+            y=5,
+            width=width,
+            height=height,
+            radius=radius,
+            include_audio=False,
+        )
