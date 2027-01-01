@@ -12,6 +12,30 @@ flowmpeg ui
 
 ## Recipes
 
+### Correct the next review while a submission is pending
+
+Input: `lecture.mov`, with **remove-audio** selected and `muted.mp4` as the
+output. The intended command is:
+
+```console
+flowmpeg remove-audio lecture.mov -o muted.mp4
+```
+
+After choosing **Run locally**, I can still edit the fields or switch to
+**probe** to prepare another task. If the earlier submission is rejected,
+its notification names **remove-audio**. It does not mark the edited form's
+fields as invalid or replace newer preview errors. If I leave the original
+form unchanged, field errors still appear beside that form.
+
+Failures such as a full job queue appear as notifications, even when the form
+has not changed. **Run locally** becomes available again after the request
+finishes. **Cancel submission** still applies to the pending request, not the
+next form I am preparing.
+
+Output: either a visible accepted job using the submitted values, or an error
+for that submission. Editing the next task does not cancel or hide an accepted
+job. No second job starts until I choose **Run locally** again.
+
 ### Clear old review jobs while a new encode runs
 
 Input: finished review jobs in **Local jobs**, plus a new encode of `master.mov`.

@@ -11,6 +11,7 @@ const state = {
   query: "",
   preview: null,
   previewRequest: null,
+  formRevision: 0,
   selectedExample: null,
   favorites: new Set(),
   jobs: new Map(),
@@ -945,6 +946,7 @@ function showFormIssues(issues) {
 }
 
 function invalidatePreview() {
+  state.formRevision += 1;
   state.previewRequest = null;
   state.preview = null;
   elements.copyCommand.disabled = true;
@@ -1016,7 +1018,11 @@ async function startJob() {
     return;
   }
   clearFormErrors();
-  const submission = {cancelRequested: false};
+  const submission = {
+    command: state.selectedCommand.name,
+    formRevision: state.formRevision,
+    cancelRequested: false,
+  };
   state.submission = submission;
   elements.cancelSubmission.hidden = false;
   elements.cancelSubmission.disabled = false;
@@ -1027,7 +1033,7 @@ async function startJob() {
     const job = await api("/api/jobs", {
       method: "POST",
       body: JSON.stringify({
-        command: state.selectedCommand.name,
+        command: submission.command,
         values,
       }),
     });
@@ -1041,10 +1047,17 @@ async function startJob() {
     }
     scheduleJobPoll();
   } catch (error) {
-    if (error.data?.issues) {
-      showFormIssues(error.data.issues);
-    } else {
-      showFormIssues([{message: error.message, field: null}]);
+    const issues = error.data?.issues || [{message: error.message, field: null}];
+    const currentForm = state.selectedCommand?.name === submission.command &&
+      state.formRevision === submission.formRevision;
+    const fieldIssues = currentForm ? issues.filter((issue) => issue.field) : [];
+    const otherIssues = currentForm ? issues.filter((issue) => !issue.field) : issues;
+    if (fieldIssues.length) {
+      showFormIssues(fieldIssues);
+    }
+    if (otherIssues.length) {
+      const message = otherIssues.map((issue) => issue.message).join(" ");
+      showToast(`Could not start ${submission.command}: ${message}`);
     }
   } finally {
     state.submission = null;

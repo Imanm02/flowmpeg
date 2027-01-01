@@ -1665,3 +1665,230 @@ def test_delayed_accepted_job_does_not_replace_a_completed_snapshot(
     _expect(page.locator("#run-button")).to_be_enabled()
     _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
     assert len(workbench.calls) == 1
+
+
+@dataclass
+class DelayedSubmissions:
+    page: Any
+    requests: list[tuple[Any, Any]]
+    delivered: set[int]
+
+    def wait_for(self, count: int) -> None:
+        self.page.wait_for_function(
+            "count => window.__flowmpegTestSubmissionCount === count",
+            arg=count,
+            timeout=8_000,
+        )
+
+    def release(self, index: int, *, failure: str = "actual") -> None:
+        route, response = self.requests[index]
+        with self.page.expect_response(
+            lambda received: received.request == route.request
+        ) as received:
+            if failure == "general":
+                route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body=json.dumps({"message": "Worker capacity is unavailable"}),
+                )
+            elif failure == "mixed":
+                payload = response.json()
+                payload["issues"].append(
+                    {"message": "Worker capacity is unavailable", "field": None}
+                )
+                route.fulfill(response=response, json=payload)
+            else:
+                route.fulfill(response=response)
+        received.value.finished()
+        response.dispose()
+        self.delivered.add(index)
+        self.page.evaluate("() => new Promise(requestAnimationFrame)")
+
+
+@pytest.fixture
+def delayed_submissions(workbench: Workbench) -> Iterator[DelayedSubmissions]:
+    page = workbench.page
+    pending = DelayedSubmissions(page, [], set())
+
+    def hold(route: Any) -> None:
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        pending.requests.append((route, route.fetch(timeout=8_000)))
+        page.evaluate(
+            "count => { window.__flowmpegTestSubmissionCount = count; }",
+            len(pending.requests),
+        )
+
+    page.evaluate("window.__flowmpegTestSubmissionCount = 0")
+    page.route("**/api/jobs", hold)
+    try:
+        yield pending
+    finally:
+        for index, (route, response) in enumerate(pending.requests):
+            if index not in pending.delivered:
+                with suppress(Exception):
+                    route.abort()
+                with suppress(Exception):
+                    response.dispose()
+        page.unroute("**/api/jobs", hold)
+
+
+@pytest.mark.parametrize("change", ["original", "edited", "switched"])
+@pytest.mark.parametrize("failure", ["actual", "general", "mixed"])
+def test_submission_errors_belong_to_the_original_form(
+    workbench: Workbench,
+    delayed_submissions: DelayedSubmissions,
+    change: str,
+    failure: str,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill("--bad-input")
+    page.locator("#run-button").click()
+    delayed_submissions.wait_for(1)
+    _expect(page.locator("#run-button")).to_be_disabled()
+    _expect(page.locator("#preview-button")).to_be_enabled()
+    _expect(page.locator("#field-source")).to_be_enabled()
+    _expect(page.locator("#cancel-submission")).to_be_visible()
+    if change == "switched":
+        _choose(page, "probe")
+    expected_source = "--bad-input"
+    if change != "original":
+        expected_source = str(workbench.root / "current-valid.mov")
+        page.locator("#field-source").fill(expected_source)
+        page.locator("#cancel-submission").click()
+        _expect(page.locator("#cancel-submission")).to_be_disabled()
+    delayed_submissions.release(0, failure=failure)
+    if change == "original" and failure != "general":
+        _expect(page.locator("#form-errors")).to_be_visible()
+        _expect(page.locator("#field-source")).to_have_attribute("aria-invalid", "true")
+    else:
+        _expect(page.locator("#form-errors")).to_be_hidden()
+        _expect(page.locator("#field-source")).not_to_have_attribute(
+            "aria-invalid", "true"
+        )
+    if change != "original" or failure != "actual":
+        _expect(page.locator("#toast-region")).to_contain_text(
+            "Could not start remove-audio:"
+        )
+    if failure in {"general", "mixed"}:
+        _expect(page.locator("#toast-region")).to_contain_text(
+            "Worker capacity is unavailable"
+        )
+    _expect(page.locator("#field-source")).to_have_value(expected_source)
+    _expect(page.locator("#field-source")).to_be_enabled()
+    _expect(page.locator("#run-button")).to_be_enabled()
+    _expect(page.locator("#cancel-submission")).to_be_hidden()
+    _expect(page.locator(".job-card")).to_have_count(0)
+    assert len(delayed_submissions.requests) == 1
+    assert not workbench.calls
+
+
+def test_stale_submission_failure_preserves_new_preview_errors(
+    workbench: Workbench, delayed_submissions: DelayedSubmissions
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill("--bad-input")
+    page.locator("#run-button").click()
+    delayed_submissions.wait_for(1)
+    page.locator("#field-source").fill(str(workbench.root / "fixed.mov"))
+    page.route(
+        "**/api/preview",
+        lambda route: route.fulfill(
+            status=422,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "issues": [
+                        {
+                            "message": "The current destination needs attention",
+                            "field": "output",
+                        }
+                    ]
+                }
+            ),
+        ),
+    )
+    page.locator("#preview-button").click()
+    _expect(page.locator("#form-errors")).to_have_text(
+        "The current destination needs attention"
+    )
+    delayed_submissions.release(0)
+    _expect(page.locator("#form-errors")).to_have_text(
+        "The current destination needs attention"
+    )
+    _expect(page.locator("#field-output")).to_have_attribute("aria-invalid", "true")
+    _expect(page.locator("#field-source")).not_to_have_attribute("aria-invalid", "true")
+    _expect(page.locator("#toast-region")).to_contain_text(
+        "Could not start remove-audio:"
+    )
+    _expect(page.locator("#run-button")).to_be_enabled()
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_editing_a_pending_submission_keeps_accepted_job_and_cancellation(
+    workbench: Workbench,
+    delayed_submissions: DelayedSubmissions,
+    cancel: bool,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    workbench.release_jobs.clear()
+    page.locator("#run-button").click()
+    delayed_submissions.wait_for(1)
+    page.locator("#field-source").fill(str(workbench.root / "next.mov"))
+    page.locator("#field-output").fill(str(workbench.root / "next-review.mp4"))
+    if cancel:
+        page.locator("#cancel-submission").click()
+    delayed_submissions.release(0)
+    _expect(page.locator(".job-card")).to_have_attribute(
+        "data-status", "cancelled" if cancel else "running"
+    )
+    _expect(page.locator(".job-card")).to_contain_text("lecture.mov")
+    _expect(page.locator(".job-card")).to_contain_text("review.mp4")
+    _expect(page.locator(".job-card")).not_to_contain_text("next.mov")
+    _expect(page.locator(".job-card")).not_to_contain_text("next-review.mp4")
+    _expect(page.locator("#field-source")).to_have_value(
+        str(workbench.root / "next.mov")
+    )
+    _expect(page.locator("#form-errors")).to_be_hidden()
+    _expect(page.locator("#run-button")).to_be_enabled()
+    _expect(page.locator("#cancel-submission")).to_be_hidden()
+    assert len(workbench.calls) == 1
+
+
+@pytest.mark.parametrize("switch_command", [False, True])
+def test_cancelled_rejected_submission_does_not_cancel_the_next_job(
+    workbench: Workbench,
+    delayed_submissions: DelayedSubmissions,
+    switch_command: bool,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#field-source").fill("--bad-input")
+    page.locator("#run-button").click()
+    delayed_submissions.wait_for(1)
+    if switch_command:
+        _choose(page, "probe")
+    page.locator("#field-source").fill(str(workbench.root / "fixed.mov"))
+    page.locator("#cancel-submission").click()
+    delayed_submissions.release(0)
+    _expect(page.locator("#run-button")).to_be_enabled()
+    workbench.release_jobs.clear()
+    page.locator("#run-button").click()
+    delayed_submissions.wait_for(2)
+    delayed_submissions.release(1)
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "running")
+    _expect(page.locator(".job-card")).to_contain_text("fixed.mov")
+    _expect(page.locator(".job-card")).not_to_contain_text("--bad-input")
+    _expect(page.locator("#cancel-submission")).to_be_hidden()
+    _expect(page.locator("#run-button")).to_be_enabled()
+    assert len(workbench.calls) == 1
+    assert workbench.calls[0][0] == ("probe" if switch_command else "remove-audio")
