@@ -676,6 +676,49 @@ Examples cover [short worker deadlines](docs/errors.md#keep-a-workers-deadline-e
 [odd-sized screen captures](docs/streaming.md#package-an-odd-sized-screen-capture),
 and [clearing review history](docs/ui-recipes.md#clear-old-review-jobs-while-a-new-encode-runs).
 
+### Verification
+
+All eight confirmed bugs in this review are fixed. The
+[review CI run](https://github.com/Imanm02/flowmpeg/actions/runs/53083745792)
+passed all 13 jobs on code and test snapshot
+`cf9d3f98defb071f042652ad7906c29e0ad19c5b`:
+
+| Check | Result |
+|---|---|
+| Local Windows, Python 3.12, FFmpeg 8.0.1 | 2,647 passed, 16 platform-related skips, 90.47 percent coverage |
+| Real-browser interactions | 93 cases passed locally and in Linux CI |
+| Linux, Python 3.10 through 3.14 | Unit and documentation checks passed |
+| Windows, macOS, and Linux, Python 3.14 | Fresh-wheel checks passed |
+| FFmpeg 5.1.11, 6.1.7, 7.1.6, 8.0.4 | Each exact source build passed 156 integration cases with two optional-capability skips |
+
+The first native pass exposed a test dependency on FFprobe's optional DASH
+input demuxer. The source profiles can write DASH but omit that XML-backed
+reader. The corrected fixture validates the MPD and every referenced fragment,
+then probes the unchanged init-plus-media MP4 payload. All new geometry cases
+remain enabled, including tiny frames, non-square pixels, and the large odd
+capture whose H.264 aspect metadata needs rounding. Test failures now include
+the probe command and stderr instead of only an exit code.
+
+Local skips are 15 directory/file symlink-permission cases and one POSIX-only
+filename case. Windows junction cases ran without elevated privileges. The
+source profiles still omit libvmaf and libsvtav1; the local suite exercised
+both. Filesystem-link checks are not a lock against another local process
+changing directories during a job.
+
+Lint, formatting, Windows/Linux typing, content scans, generated references,
+lockfile validation, and an isolated local wheel install passed. The local
+wheel check used the module entry point because application control blocks
+unsigned generated launchers; CI checked console launchers too. Typing used
+the existing source-build workaround for mypy, without security-policy changes.
+The local doctor check found all 96 capabilities, passed the HLS command
+requirements, and completed its real encode/probe smoke test.
+
+The README, task index, Python export index, peer comparison, error guide,
+batch guide, streaming guide, frame guide, and UI recipes were reviewed or
+updated. Examples cover exact inputs, expected outputs, failure behavior, and
+what remains on disk. Three quality targets below remain open; they are not
+claims about capabilities already shipped.
+
 ### Useful next work
 
 - [ ] Extend the symbol index into a parameter-level Python reference. Check

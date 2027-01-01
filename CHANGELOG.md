@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Keep direct runner deadlines and cancellation valid across fast process exits
+- Preserve active job errors when batch, measured, or artifact cleanup fails
+- Reject linked artifact roots and changed output locations before publication
+- Normalize odd HLS and DASH dimensions with measured display-aspect checks
+- Ignore stale UI job lists after clearing history or changing job state
+- Keep delayed submission errors with their unchanged command form
+- Block page-wide command shortcuts while a local dialog is open
+- Add a generated Python export index and an inspect-first README example
+- Compare peer library designs and record the next API quality targets
 - Opt in to bounded local UI preferences that survive browser origins
 - Own descendant processes after launcher exit and avoid blocking pipe cleanup
 - Bound probe streams, JSON nesting, and integer parsing before retaining metadata
