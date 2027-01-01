@@ -30,6 +30,7 @@ flowmpeg examples --search subtitle
 | Run a one-line terminal edit | [Command guide](cli.md) | Every editing command, aliases, controls |
 | Read the full command matrix | [Generated command reference](command-reference.md) | Aliases, tags, data kinds, doctor groups |
 | Call one Python function | [Shortcut guide](shortcuts.md) | Copyable plan builders and arguments |
+| Look up a public Python name | [Python API index](python-api.md) | Source-backed exports, types, and execution boundaries |
 | See input and expected output | [Example guide](examples.md) | Files, commands, graph output, explanations |
 | Follow a real production sequence | [Workflow guide](workflows.md) | Social, podcast, archive, subtitle jobs |
 | Build a staged deliverable | [Media playbooks](playbooks.md) | Lesson, podcast, tape review, product demo |

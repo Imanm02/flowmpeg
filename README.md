@@ -48,8 +48,39 @@ requires confirmation. The
 [installation guide](docs/installation.md) explains Windows, macOS, Linux, CI,
 custom executable paths, and every setup status.
 
-The package has no required Python dependencies. After setup, run the broader
-capability report:
+The package has no required Python dependencies.
+
+## Inspect a job, then run it
+
+I start with a dry run when making a smaller sharing copy of a phone recording:
+
+```console
+flowmpeg shrink phone.mov --max-height 720 --fps 30 --crf 28 -o review.mp4 --dry-run
+```
+
+This prints a redacted FFmpeg command without reading the recording or creating
+`review.mp4`. Remove `--dry-run` to encode. The original stays untouched, and
+an existing output is protected. Size and quality depend on the recording;
+use the [size reduction guide](docs/size-reduction.md) to choose a different
+codec, quality setting, or exact byte limit.
+
+The same inspect-first approach works in Python:
+
+```python
+from flowmpeg import shortcuts as ff
+
+plan = ff.shrink_video("phone.mov", "review.mp4", max_height=720, fps=30, crf=28)
+print(plan.command())
+# Call plan.run() when ready to encode.
+```
+
+The [Python API index](docs/python-api.md) links every public export to its
+source definition. The [shortcut guide](docs/shortcuts.md) explains arguments
+and gives copyable calls.
+
+## Check local media support
+
+After setup, run the broader capability report:
 
 ```console
 flowmpeg doctor
@@ -272,7 +303,8 @@ product demo. The
 code.
 
 For terminal calls, see the [command guide](docs/cli.md). For one-call Python
-plans, see the [shortcut guide](docs/shortcuts.md).
+plans, see the [shortcut guide](docs/shortcuts.md). To look up a public type,
+function, or result object, use the [Python API index](docs/python-api.md).
 
 ## What works today
 
@@ -368,6 +400,7 @@ python -m ruff check .
 python -m ruff format --check .
 python -m mypy src tests examples
 python scripts/content_scan.py
+python scripts/python_api.py --check
 python -m pytest
 ```
 
