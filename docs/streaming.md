@@ -75,6 +75,35 @@ Without rendition settings, the package has one video representation and one
 optional audio representation. A ladder creates several video representations
 for a player to switch between as available bandwidth changes.
 
+## Package an odd-sized screen capture
+
+A recording of one window can have odd stored dimensions. H.264 with
+`yuv420p` needs even width and height, so a single-representation package rounds
+each odd dimension down by one before encoding. An even-sized frame stays at
+the same size. The scale filter adjusts the sample aspect ratio to retain the
+source's declared display aspect ratio; it does not crop off a row or column.
+Adaptive ladders also use aspect-preserving scaling to an even stored grid.
+
+```console
+flowmpeg hls window-capture.mkv --no-audio -o window-hls
+flowmpeg dash window-capture.mkv --no-audio -o window-dash
+flowmpeg probe window-hls/index.m3u8 --json
+```
+
+For a square-pixel 1365 by 767 capture, expect a 1364 by 766 encoded grid.
+Its sample aspect ratio changes slightly, keeping the displayed picture at
+approximately 1365:767. H.264 can round an unusual sample aspect ratio to fit
+its metadata fields. A normal 1920 by 1080 square-pixel recording remains
+1920 by 1080 with square pixels. No separate resize command is needed for these
+packages.
+If either source dimension is only one pixel, both dimensions are doubled
+instead, reaching an even grid without changing the picture's proportions.
+
+Inspect the result when a receiving player has stricter square-pixel rules.
+Preserving display aspect through metadata does not force every player to
+honour that metadata. If the input has no declared sample aspect ratio, that
+metadata can remain unspecified in the output.
+
 ## Package several quality levels
 
 ```console
@@ -148,7 +177,8 @@ flowmpeg doctor --command dash
 flowmpeg doctor --require segmented-video
 ```
 
-The exact checks require the H.264 and AAC encoders plus the selected muxer.
+The exact checks require the H.264 and AAC encoders, scaling and splitting
+filters, and the selected muxer.
 
 ## How directory ownership works
 

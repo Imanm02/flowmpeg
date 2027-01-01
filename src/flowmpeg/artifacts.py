@@ -121,7 +121,12 @@ class SegmentWorkflow:
             return self._ladder_plan(root)
         manifest = root / self.manifest_name
         media = input(_plan_source(self.source))
-        streams: list[Stream] = [media.video()]
+        video = media.video().filter(
+            "scale",
+            w=expr("if(lt(iw,2)+lt(ih,2),iw*2,trunc(iw/2)*2)"),
+            h=expr("if(lt(iw,2)+lt(ih,2),ih*2,trunc(ih/2)*2)"),
+        )
+        streams: list[Stream] = [video]
         if self.include_audio:
             streams.append(media.audio(optional=True))
         args = self._output_args()
