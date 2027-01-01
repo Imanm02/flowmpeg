@@ -11,6 +11,7 @@ import stat
 import uuid
 import warnings
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, cast
@@ -257,7 +258,6 @@ class SegmentWorkflow:
             work_root = target
 
         work_root.mkdir()
-        published = False
         try:
             _check_cancelled(cancelled)
             encoding = workflow.plan(work_root).run(
@@ -294,10 +294,9 @@ class SegmentWorkflow:
             _check_target_path(self.destination, target)
             if work_root != target:
                 _publish_replacement(work_root, target)
-            published = True
-        finally:
-            if not published and work_root.exists():
-                _remove_created_tree(work_root)
+        except BaseException:
+            _cleanup_failed_tree(work_root)
+            raise
 
         final_files = tuple(
             str(target / relative) for relative in _artifact_files(target)
@@ -461,7 +460,6 @@ class FrameWorkflow:
             work_root = target
 
         work_root.mkdir()
-        published = False
         try:
             _check_cancelled(cancelled)
             encoding = self.plan(work_root).run(
@@ -487,10 +485,9 @@ class FrameWorkflow:
             _check_target_path(self.destination, target)
             if work_root != target:
                 _publish_replacement(work_root, target)
-            published = True
-        finally:
-            if not published and work_root.exists():
-                _remove_created_tree(work_root)
+        except BaseException:
+            _cleanup_failed_tree(work_root)
+            raise
 
         final_files = tuple(
             str(target / relative) for relative in _artifact_files(target)
@@ -805,6 +802,19 @@ def _remove_created_tree(root: Path) -> None:
     if _is_directory_link(root):
         raise OSError(f"Refusing to remove artifact filesystem link: {root}")
     shutil.rmtree(root)
+
+
+def _cleanup_failed_tree(root: Path) -> None:
+    try:
+        if os.path.lexists(root):
+            _remove_created_tree(root)
+    except OSError:
+        with suppress(Warning):
+            warnings.warn(
+                "Could not remove artifact workspace; the original error is preserved",
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
 
 def _is_directory_link(root: Path) -> bool:

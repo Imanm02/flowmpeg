@@ -645,6 +645,9 @@ or identical feature coverage.
 - [x] Preserve the active encoding or cancellation exception when temporary
   workspace cleanup fails. Report cleanup failure separately, and still fail
   when cleanup is the only error.
+- [x] Preserve the original error when failed streaming or frame-stage cleanup
+  is blocked, including a root replaced by a filesystem link. Warn about the
+  leftover directory without removing the link's target.
 - [x] Reject symbolic-link and Windows junction artifact roots before resolving
   them. Recheck the requested location before publication, and refuse recursive
   cleanup through a linked root.

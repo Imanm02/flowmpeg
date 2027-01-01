@@ -233,6 +233,16 @@ is a `flowmpeg.CancellationToken` shared with the application's Cancel button.
 An already-cancelled job creates no output or parent directory. Cleanup after
 a running job stops can take time beyond the requested budget.
 
+If a preview player holds a partial image open, directory cleanup can fail.
+Flowmpeg keeps the original cancellation or encoding exception and reports a
+`RuntimeWarning`; warning filters that promote warnings to errors do not hide
+that original failure. A partial new directory or sibling stage can remain.
+Close the player and inspect that specific directory before removing it.
+An existing owned delivery stays unchanged when its replacement encode fails.
+The same error-preservation rule applies to HLS and DASH. If another process
+changes a temporary directory into a filesystem link, cleanup refuses the
+link and leaves its target alone.
+
 ## Real-world starting points
 
 | Use case | Starting command | Expected result |
