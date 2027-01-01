@@ -657,7 +657,7 @@ or identical feature coverage.
   updates. Keep newer jobs visible and prevent completed status regression.
 - [x] Keep delayed submission field errors attached to their unchanged form,
   without applying them to a different command or revised values.
-- [ ] Keep run shortcuts from submitting behind an open local path picker.
+- [x] Keep run shortcuts from submitting behind an open local path picker.
 
 ### Documentation changes
 

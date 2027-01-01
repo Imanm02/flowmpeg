@@ -1347,6 +1347,9 @@ elements.themeSelect.addEventListener("change", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || document.querySelector("dialog[open]")) {
+    return;
+  }
   const editing = ["INPUT", "TEXTAREA", "SELECT"].includes(
     document.activeElement?.tagName,
   );

@@ -1892,3 +1892,188 @@ def test_cancelled_rejected_submission_does_not_cancel_the_next_job(
     _expect(page.locator("#run-button")).to_be_enabled()
     assert len(workbench.calls) == 1
     assert workbench.calls[0][0] == ("probe" if switch_command else "remove-audio")
+
+
+@pytest.mark.parametrize("shortcut", ["Control+Enter", "Meta+Enter"])
+@pytest.mark.parametrize("pending_submission", [False, True])
+def test_output_picker_keeps_command_shortcuts_local_until_closed(
+    workbench: Workbench,
+    delayed_submissions: DelayedSubmissions,
+    shortcut: str,
+    pending_submission: bool,
+) -> None:
+    page = workbench.page
+    actions: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            actions.append(request.url)
+            if request.method == "POST"
+            and request.url.endswith(("/api/jobs", "/api/preview"))
+            else None
+        ),
+    )
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    if pending_submission:
+        workbench.release_jobs.clear()
+        page.locator("#run-button").click()
+        delayed_submissions.wait_for(1)
+    _browse_output(page)
+    _expect(page.locator("#file-current-path")).to_have_value(str(workbench.root))
+    page.locator("#output-file-name").fill("picked-review.mp4")
+    previous_preview = page.locator("#command-preview").inner_text()
+    page.keyboard.press(shortcut)
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+    _expect(page.locator("#file-dialog")).to_be_visible()
+    _expect(page.locator("#field-output")).to_have_value(
+        str(workbench.root / "review.mp4")
+    )
+    _expect(page.locator("#command-preview")).to_have_text(previous_preview)
+    assert len(actions) == int(pending_submission)
+    assert len(workbench.calls) == int(pending_submission)
+    page.locator("#file-use-path").focus()
+    page.keyboard.press("Enter")
+    _expect(page.locator("#file-dialog")).not_to_be_visible()
+    _expect(page.locator("#field-output")).to_have_value(
+        str(workbench.root / "picked-review.mp4")
+    )
+    page.keyboard.press(shortcut)
+    if pending_submission:
+        _expect(page.locator("#command-preview")).to_contain_text("picked-review.mp4")
+        assert len(actions) == 2 and actions[-1].endswith("/api/preview")
+        page.locator("#cancel-submission").click()
+        delayed_submissions.release(0)
+        _expect(page.locator(".job-card")).to_have_attribute("data-status", "cancelled")
+        _expect(page.locator(".job-card")).not_to_contain_text("picked-review.mp4")
+    else:
+        delayed_submissions.wait_for(1)
+        delayed_submissions.release(0)
+        _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
+        _expect(page.locator(".job-card")).to_contain_text("picked-review.mp4")
+        assert len(actions) == 1 and actions[0].endswith("/api/jobs")
+    assert len(workbench.calls) == 1
+
+
+@pytest.mark.parametrize("shortcut", ["Control+Enter", "Meta+Enter"])
+@pytest.mark.parametrize("picker", ["input-file", "input-files", "output-directory"])
+def test_other_path_pickers_keep_shortcuts_and_escape_inside_the_dialog(
+    workbench: Workbench, shortcut: str, picker: str
+) -> None:
+    page = workbench.page
+    actions: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            actions.append(request.url)
+            if request.method == "POST"
+            and request.url.endswith(("/api/jobs", "/api/preview"))
+            else None
+        ),
+    )
+    if picker == "input-files":
+        _choose(page, "grid")
+        page.locator("#field-sources").fill("camera-a.mov\ncamera-b.mov")
+        page.locator("#field-output").fill("grid.mp4")
+        field = "sources"
+    elif picker == "output-directory":
+        _choose(page, "extract-frames")
+        page.locator("#field-source").fill("lecture.mov")
+        page.locator("#field-output").fill("review-frames")
+        field = "output"
+    else:
+        _choose(page, "remove-audio")
+        _fill_media(workbench)
+        field = "source"
+    page.locator(".path-control").filter(
+        has=page.locator(f"#field-{field}")
+    ).get_by_role("button", name="Browse").click()
+    _expect(page.locator("#file-current-path")).to_have_value(str(workbench.root))
+    page.locator("#file-current-path").focus()
+    page.keyboard.press(shortcut)
+    _expect(page.locator("#file-use-path")).to_be_enabled()
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+    _expect(page.locator("#file-dialog")).to_be_visible()
+    assert not actions
+    page.keyboard.press("Escape")
+    _expect(page.locator("#file-dialog")).not_to_be_visible()
+    _expect(page.locator("#command-title")).to_be_visible()
+    assert not workbench.calls
+
+
+def test_picker_does_not_consume_slash_search_or_break_normal_folder_enter(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    destination = workbench.root / "reviews"
+    destination.mkdir()
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    _browse_output(page)
+    _expect(page.locator("#file-current-path")).to_have_value(str(workbench.root))
+    page.evaluate(
+        """() => {
+            window.__flowmpegTestSlashPrevented = null;
+            window.addEventListener('keydown', event => {
+                if (event.key === '/') {
+                    window.__flowmpegTestSlashPrevented = event.defaultPrevented;
+                }
+            });
+        }"""
+    )
+    page.locator("#file-cancel").focus()
+    page.keyboard.press("/")
+    _expect(page.locator("#file-cancel")).to_be_focused()
+    assert page.evaluate("window.__flowmpegTestSlashPrevented") is False
+    _expect(page.locator("#command-search")).to_have_value("remove-audio")
+    page.locator("#file-current-path").fill(str(destination))
+    page.keyboard.press("Enter")
+    _expect(page.locator("#file-current-path")).to_have_value(str(destination))
+    _expect(page.locator("#file-use-path")).to_be_enabled()
+    page.keyboard.press("Escape")
+    _expect(page.locator("#file-dialog")).not_to_be_visible()
+    _expect(page.locator("#field-output")).to_have_value(
+        str(workbench.root / "review.mp4")
+    )
+    page.locator("#command-preview").focus()
+    page.keyboard.press("/")
+    _expect(page.locator("#command-search")).to_be_focused()
+    page.keyboard.press("Escape")
+    _expect(page.locator("#command-search")).to_have_value("")
+    assert not workbench.calls
+
+
+@pytest.mark.parametrize("shortcut", ["Control+Enter", "Meta+Enter"])
+def test_command_shortcuts_respect_other_open_dialogs(
+    workbench: Workbench, shortcut: str
+) -> None:
+    page = workbench.page
+    actions: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            actions.append(request.url)
+            if request.method == "POST"
+            and request.url.endswith(("/api/jobs", "/api/preview"))
+            else None
+        ),
+    )
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.evaluate(
+        """() => {
+            const dialog = document.createElement('dialog');
+            dialog.id = 'notes-dialog';
+            dialog.textContent = 'Review notes';
+            dialog.append(document.createElement('input'));
+            document.body.append(dialog);
+            dialog.showModal();
+        }"""
+    )
+    page.keyboard.press(shortcut)
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+    _expect(page.locator("#notes-dialog")).to_be_visible()
+    assert not actions
+    page.keyboard.press("Escape")
+    _expect(page.locator("#notes-dialog")).not_to_be_visible()
+    assert not workbench.calls

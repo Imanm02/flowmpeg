@@ -12,6 +12,29 @@ flowmpeg ui
 
 ## Recipes
 
+### Choose a review output without starting the encode
+
+Input: `lecture.mov`, with **remove-audio** selected and an existing `reviews`
+folder. Open **Browse** beside the output field, enter that folder, and type
+`review-small.mp4` as the output name.
+
+While the picker is open, **Ctrl+Enter** or **Cmd+Enter** does not run the
+command behind it or build a preview. The `/` search shortcut also stays out
+of the picker. Pressing **Enter** in **Current folder** opens the typed folder.
+Tab to **Use path** and press **Enter** to accept the destination. **Escape**
+closes the picker without changing the form's path.
+
+After accepting the path, the command to preview is:
+
+```console
+flowmpeg remove-audio lecture.mov -o reviews/review-small.mp4
+```
+
+Output at this point: the output field contains the selected path; no media
+file has been created. Once the picker closes, command shortcuts work again.
+I preview the destination before choosing **Run locally** or pressing
+**Ctrl+Enter** (**Cmd+Enter** on macOS).
+
 ### Correct the next review while a submission is pending
 
 Input: `lecture.mov`, with **remove-audio** selected and `muted.mp4` as the
