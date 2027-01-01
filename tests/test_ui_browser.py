@@ -1485,3 +1485,183 @@ def test_import_skips_valid_unknown_commands_but_rejects_malformed_ones(
     _expect(page.locator("#toast-region")).to_contain_text("Existing presets were kept")
     assert _exported_presets(page) == [known]
     assert not workbench.calls
+
+
+@dataclass
+class DelayedJobLists:
+    page: Any
+    requests: list[tuple[Any, Any]]
+    delivered: set[int]
+
+    def wait_for(self, count: int) -> None:
+        self.page.wait_for_function(
+            "count => window.__flowmpegTestJobListCount >= count",
+            arg=count,
+            timeout=8_000,
+        )
+
+    def release(self, index: int, *, failure: bool = False) -> None:
+        route, response = self.requests[index]
+        with self.page.expect_response(
+            lambda received: received.request == route.request
+        ) as received:
+            if failure:
+                route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body=json.dumps({"message": "Earlier history failure"}),
+                )
+            else:
+                route.fulfill(response=response)
+        received.value.finished()
+        response.dispose()
+        self.delivered.add(index)
+        self.page.evaluate("() => new Promise(requestAnimationFrame)")
+
+
+@pytest.fixture
+def delayed_job_lists(workbench: Workbench) -> Iterator[DelayedJobLists]:
+    page = workbench.page
+    pending = DelayedJobLists(page, [], set())
+
+    def hold(route: Any) -> None:
+        if route.request.method != "GET":
+            route.continue_()
+            return
+        pending.requests.append((route, route.fetch(timeout=8_000)))
+        page.evaluate(
+            "count => { window.__flowmpegTestJobListCount = count; }",
+            len(pending.requests),
+        )
+
+    page.evaluate("window.__flowmpegTestJobListCount = 0")
+    page.route("**/api/jobs", hold)
+    try:
+        yield pending
+    finally:
+        for index, (route, response) in enumerate(pending.requests):
+            if index not in pending.delivered:
+                with suppress(Exception):
+                    route.abort()
+                with suppress(Exception):
+                    response.dispose()
+        page.unroute("**/api/jobs", hold)
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_old_job_list_cannot_restore_cleared_history_or_report_stale_errors(
+    workbench: Workbench,
+    delayed_job_lists: DelayedJobLists,
+    failure: bool,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    workbench.release_jobs.clear()
+    page.locator("#run-button").click()
+    page.evaluate("void loadJobs()")
+    delayed_job_lists.wait_for(1)
+    delayed_job_lists.release(0)
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "running")
+    workbench.release_jobs.set()
+    delayed_job_lists.wait_for(2)
+    delayed_job_lists.release(1)
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
+    page.evaluate("void loadJobs()")
+    delayed_job_lists.wait_for(3)
+    page.locator("#clear-jobs").click()
+    delayed_job_lists.wait_for(4)
+    delayed_job_lists.release(3)
+    _expect(page.locator(".job-card")).to_have_count(0)
+    delayed_job_lists.release(2, failure=failure)
+    _expect(page.locator(".job-card")).to_have_count(0)
+    _expect(page.locator("#toast-region")).not_to_contain_text(
+        "Earlier history failure"
+    )
+    _expect(page.locator("#clear-jobs")).to_be_disabled()
+    assert len(workbench.calls) == 1
+
+
+def test_clear_history_keeps_new_jobs_and_their_completion_updates(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    page.locator("#run-button").click()
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
+    pending: list[tuple[Any, Any]] = []
+
+    def hold(route: Any) -> None:
+        pending.append((route, route.fetch(timeout=8_000)))
+        page.evaluate("window.__flowmpegTestClearHeld = true")
+
+    page.route("**/api/jobs/clear", hold)
+    try:
+        page.locator("#clear-jobs").click()
+        page.wait_for_function("() => window.__flowmpegTestClearHeld === true")
+        workbench.release_jobs.clear()
+        page.locator("#field-output").fill(str(workbench.root / "second-review.mp4"))
+        page.locator("#run-button").click()
+        second = page.locator(".job-card").filter(has_text="second-review.mp4")
+        _expect(second).to_have_attribute("data-status", "running")
+        workbench.release_jobs.set()
+        _expect(second).to_have_attribute("data-status", "succeeded")
+        _expect(page.locator("#clear-jobs")).to_be_disabled()
+        route, response = pending.pop()
+        with page.expect_response(lambda received: received.request == route.request):
+            route.fulfill(response=response)
+        response.dispose()
+        _expect(second).to_have_attribute("data-status", "succeeded")
+        _expect(page.locator(".job-card")).to_have_count(1)
+        _expect(page.locator("#clear-jobs")).to_be_enabled()
+        assert len(workbench.calls) == 2
+    finally:
+        for route, response in pending:
+            with suppress(Exception):
+                route.abort()
+            response.dispose()
+        page.unroute("**/api/jobs/clear", hold)
+
+
+def test_old_running_job_list_cannot_replace_confirmed_cancellation(
+    workbench: Workbench, delayed_job_lists: DelayedJobLists
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    workbench.release_jobs.clear()
+    page.locator("#run-button").click()
+    page.evaluate("void loadJobs()")
+    delayed_job_lists.wait_for(1)
+    delayed_job_lists.release(0)
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "running")
+    page.evaluate("void loadJobs()")
+    delayed_job_lists.wait_for(2)
+    page.get_by_role("button", name="Cancel job", exact=True).click()
+    delayed_job_lists.wait_for(3)
+    delayed_job_lists.release(2)
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "cancelled")
+    delayed_job_lists.release(1)
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "cancelled")
+    _expect(page.get_by_role("button", name="Cancel job", exact=True)).to_have_count(0)
+    assert len(workbench.calls) == 1
+
+
+def test_delayed_accepted_job_does_not_replace_a_completed_snapshot(
+    workbench: Workbench,
+) -> None:
+    page = workbench.page
+    _choose(page, "remove-audio")
+    _fill_media(workbench)
+    workbench.release_jobs.clear()
+    workbench.release_response.clear()
+    page.locator("#run-button").click()
+    assert workbench.submission_seen.wait(3)
+    workbench.release_jobs.set()
+    page.evaluate("void loadJobs()")
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
+    workbench.release_response.set()
+    _expect(page.locator("#run-button")).to_be_enabled()
+    _expect(page.locator(".job-card")).to_have_attribute("data-status", "succeeded")
+    assert len(workbench.calls) == 1

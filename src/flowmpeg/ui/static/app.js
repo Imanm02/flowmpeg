@@ -14,6 +14,8 @@ const state = {
   selectedExample: null,
   favorites: new Set(),
   jobs: new Map(),
+  jobsRequest: null,
+  clearingJobs: false,
   readiness: null,
   pollTimer: null,
   fileBrowser: null,
@@ -1029,7 +1031,8 @@ async function startJob() {
         values,
       }),
     });
-    state.jobs.set(job.id, job);
+    invalidateJobList();
+    storeJobSnapshot(job);
     renderJobs();
     if (submission.cancelRequested) {
       await cancelJob(job.id, elements.cancelSubmission);
@@ -1087,7 +1090,7 @@ function renderJobs() {
     elements.clearJobs.disabled = true;
     return;
   }
-  elements.clearJobs.disabled = !jobs.some((job) =>
+  elements.clearJobs.disabled = state.clearingJobs || !jobs.some((job) =>
     ["succeeded", "failed", "cancelled", "interrupted"].includes(job.status),
   );
   for (const job of jobs) {
@@ -1153,7 +1156,8 @@ async function cancelJob(jobId, button) {
     const job = await api(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
       method: "POST",
     });
-    state.jobs.set(job.id, job);
+    invalidateJobList();
+    storeJobSnapshot(job);
     renderJobs();
     scheduleJobPoll();
   } catch (error) {
@@ -1164,21 +1168,54 @@ async function cancelJob(jobId, button) {
 }
 
 elements.clearJobs.addEventListener("click", async () => {
+  if (state.clearingJobs) {
+    return;
+  }
+  const finishedIds = new Set(
+    [...state.jobs.values()]
+      .filter((job) => isFinishedJob(job))
+      .map((job) => job.id),
+  );
+  state.clearingJobs = true;
   elements.clearJobs.disabled = true;
+  invalidateJobList();
+  scheduleJobPoll();
   try {
     const result = await api("/api/jobs/clear", {method: "POST"});
-    for (const [jobId, job] of state.jobs) {
-      if (["succeeded", "failed", "cancelled", "interrupted"].includes(job.status)) {
+    invalidateJobList();
+    for (const jobId of finishedIds) {
+      const job = state.jobs.get(jobId);
+      if (job && isFinishedJob(job)) {
         state.jobs.delete(jobId);
       }
     }
-    renderJobs();
     showToast(`${result.cleared} finished job records cleared.`);
+    void loadJobs();
   } catch (error) {
     showToast(error.message);
+  } finally {
+    state.clearingJobs = false;
     renderJobs();
+    scheduleJobPoll();
   }
 });
+
+function isFinishedJob(job) {
+  return ["succeeded", "failed", "cancelled", "interrupted"].includes(job.status);
+}
+
+function invalidateJobList() {
+  state.jobsRequest = null;
+  window.clearTimeout(state.pollTimer);
+}
+
+function storeJobSnapshot(job) {
+  const previous = state.jobs.get(job.id);
+  if (previous && isFinishedJob(previous) && !isFinishedJob(job)) {
+    return;
+  }
+  state.jobs.set(job.id, job);
+}
 
 function jobTiming(job) {
   if (job.status === "interrupted") {
@@ -1204,9 +1241,15 @@ function scheduleJobPoll() {
 }
 
 async function loadJobs() {
+  const request = {};
+  state.jobsRequest = request;
+  window.clearTimeout(state.pollTimer);
   const knownIds = new Set(state.jobs.keys());
   try {
     const data = await api("/api/jobs");
+    if (state.jobsRequest !== request) {
+      return;
+    }
     if (data.historyWarning && state.historyWarning !== data.historyWarning) {
       state.historyWarning = data.historyWarning;
       showToast(data.historyWarning);
@@ -1214,7 +1257,7 @@ async function loadJobs() {
     for (const job of data.jobs) {
       knownIds.delete(job.id);
       const previous = state.jobs.get(job.id);
-      state.jobs.set(job.id, job);
+      storeJobSnapshot(job);
       if (
         previous &&
         previous.status !== job.status &&
@@ -1228,9 +1271,14 @@ async function loadJobs() {
     }
     renderJobs();
   } catch (error) {
-    showToast(error.message);
+    if (state.jobsRequest === request) {
+      showToast(error.message);
+    }
   } finally {
-    scheduleJobPoll();
+    if (state.jobsRequest === request) {
+      state.jobsRequest = null;
+      scheduleJobPoll();
+    }
   }
 }
 

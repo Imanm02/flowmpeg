@@ -12,6 +12,26 @@ flowmpeg ui
 
 ## Recipes
 
+### Clear old review jobs while a new encode runs
+
+Input: finished review jobs in **Local jobs**, plus a new encode of `master.mov`.
+
+Choose **Clear finished** to remove the old job records. I can keep working in
+the command form and start another encode while that request finishes. A job
+submitted after the clear was processed keeps its card, even if the encode
+finishes before the clear response arrives.
+
+Output: the older finished records disappear. The newer job stays visible and
+updates when it finishes. A delayed history response cannot bring cleared
+cards back or change a completed job to running. Active jobs keep polling.
+
+Clearing history does not delete source files or encoded outputs. To keep a
+project's history in a named local file:
+
+```console
+flowmpeg ui --history-file review-jobs.json
+```
+
 ### Keep a review preset when browser storage is unavailable
 
 Input: `lecture.mov`, with **remove-audio** selected in the UI.
