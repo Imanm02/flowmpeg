@@ -319,3 +319,29 @@ after stopping a job, not the length of the output. Normal integer seconds
 are accepted. Numbers too large for floating-point operations, nonfinite
 values, and cleanup waits beyond the platform's thread timeout limit raise
 `ValueError` before FFmpeg starts. Do not pass file byte counts as time values.
+
+## Keep a worker's deadline even for a short job
+
+A background worker may run a tiny review clip after waiting for its media
+process to start. The low-level runner checks cancellation and its deadline
+again before reporting success, even if the process and both output readers
+finish before the polling loop starts. A late cancellation is not a successful
+delivery receipt.
+
+```python
+from flowmpeg import JobCancelledError, JobTimeoutError, run, shortcuts as ff
+
+plan = ff.remove_audio("screen-recording.mov", "silent-review.mp4")
+try:
+    result = run(plan, timeout=30)
+    print(result.outputs)
+except JobTimeoutError:
+    print("Review exceeded its deadline; inspect any partial output")
+except JobCancelledError:
+    print("Review was cancelled; do not mark it delivered")
+```
+
+Use `plan.run(...)` for normal application code. It also handles the plan's
+audio fallback checks. The exported `run(plan, ...)` entry point executes the
+selected plan directly, without those preliminary probes. Neither call can
+undo files FFmpeg already wrote when cancellation arrives.

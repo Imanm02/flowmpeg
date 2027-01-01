@@ -10,6 +10,7 @@ from collections.abc import Callable
 from importlib import import_module
 from math import inf, nan
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -519,6 +520,69 @@ def test_runner_configures_a_separate_process_group(
         assert captured["creationflags"] == _WINDOWS_CREATE_NEW_PROCESS_GROUP | 4
     else:
         assert captured["start_new_session"] is True
+
+
+@pytest.mark.parametrize("transition", ["startup", "cleanup", "wait"])
+@pytest.mark.parametrize("control", ["timeout", "cancellation"])
+def test_direct_runner_checks_controls_after_fast_exit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    transition: str,
+    control: str,
+) -> None:
+    runner = import_module("flowmpeg.runner")
+    clock = [0.0]
+    cleanup: list[str] = []
+
+    class FinishedProcess:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        def poll(self) -> int:
+            return 0
+
+        def wait(self) -> int:
+            if transition == "wait":
+                clock[0] = 2.0
+            return 0
+
+    def start(*args: object, **kwargs: object) -> FinishedProcess:
+        if transition == "startup":
+            clock[0] = 2.0
+        return FinishedProcess()
+
+    def release(*args: object) -> None:
+        cleanup.append("release")
+        if transition == "cleanup":
+            clock[0] = 2.0
+
+    def stop(*args: object) -> bool:
+        cleanup.append("stop")
+        return True
+
+    original_start = threading.Thread.start
+
+    def finish_reader(thread: threading.Thread) -> None:
+        original_start(thread)
+        thread.join(timeout=2)
+        assert not thread.is_alive()
+
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(runner, "start_process", start)
+    monkeypatch.setattr(runner, "release_process_tree", release)
+    monkeypatch.setattr(runner, "stop_process_tree", stop)
+    monkeypatch.setattr(threading.Thread, "start", finish_reader)
+    plan = output(input("movie.mp4").video(), to=tmp_path / "copy.mp4")
+    error = JobTimeoutError if control == "timeout" else JobCancelledError
+
+    with pytest.raises(error):
+        runner.run(
+            plan,
+            timeout=1 if control == "timeout" else None,
+            cancelled=(lambda: clock[0] >= 2) if control == "cancellation" else None,
+        )
+
+    assert cleanup == (["stop", "release"] if transition == "startup" else ["release"])
 
 
 def test_posix_cleanup_signals_the_process_group(

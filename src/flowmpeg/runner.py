@@ -192,6 +192,8 @@ def run(
             _raise_timeout(timeout, started)
             callback_thread.join(timeout=0.05)
         _raise_worker_failure(callback_failures)
+        _raise_cancelled(cancelled)
+        _raise_timeout(timeout, started)
     except BaseException:
         if not stop_process_tree(process, termination_grace):
             _warn_unconfirmed_cleanup()
@@ -222,6 +224,8 @@ def run(
             command=command,
         )
 
+    _raise_cancelled(cancelled)
+    _raise_timeout(timeout, started)
     return RunResult(
         returncode,
         elapsed,

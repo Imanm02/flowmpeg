@@ -180,6 +180,7 @@ def test_python_documentation_examples_build(
     )
 
     monkeypatch.setattr(Plan, "run", skip_run)
+    monkeypatch.setattr(flowmpeg, "run", skip_run)
     monkeypatch.setattr(flowmpeg.HdrWorkflow, "run", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         LoudnessWorkflow,
