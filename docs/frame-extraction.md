@@ -159,6 +159,12 @@ flowmpeg frames input.mp4 -o personal-photos --overwrite
 ```
 
 That command returns an output-exists error and leaves the directory alone.
+The output directory itself must not be a symbolic link or Windows junction,
+even when it points to a marked frame set. Pass the real dedicated folder,
+not a shortcut such as `latest-review`. Flowmpeg rechecks this before
+publication. Parent-folder links are allowed if their resolved location stays
+unchanged; these checks do not lock folders against another local process.
+
 An owned replacement uses a sibling stage:
 
 ```text

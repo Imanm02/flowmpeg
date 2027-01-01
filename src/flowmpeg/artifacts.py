@@ -7,6 +7,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import uuid
 import warnings
 from collections.abc import Callable
@@ -210,7 +211,8 @@ class SegmentWorkflow:
         deadline = _deadline(timeout)
         expected_duration = _progress_duration(expected_duration)
         _check_cancelled(cancelled)
-        _check_input_directory(self.source, self.destination)
+        target = _artifact_target(self.destination)
+        _check_input_directory(self.source, str(target))
         workflow = self
         if self.renditions and self.include_audio:
             try:
@@ -230,7 +232,7 @@ class SegmentWorkflow:
                 workflow = replace(self, include_audio=False)
         _check_cancelled(cancelled)
         _remaining(deadline)
-        target = Path(self.destination).resolve()
+        _check_target_path(self.destination, target)
         _check_input_directory(self.source, str(target))
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_owned = _existing_owned_kind(target)
@@ -284,6 +286,7 @@ class SegmentWorkflow:
             )
             _check_cancelled(cancelled)
             _remaining(deadline)
+            _check_target_path(self.destination, target)
             if work_root != target:
                 _publish_replacement(work_root, target)
             published = True
@@ -433,7 +436,7 @@ class FrameWorkflow:
         deadline = _deadline(timeout)
         expected_duration = _progress_duration(expected_duration)
         _check_cancelled(cancelled)
-        target = Path(self.destination).resolve()
+        target = _artifact_target(self.destination)
         _check_input_directory(self.source, str(target))
         target.parent.mkdir(parents=True, exist_ok=True)
         existing_owned = _existing_owned_kind(target)
@@ -476,6 +479,7 @@ class FrameWorkflow:
             )
             _check_cancelled(cancelled)
             _remaining(deadline)
+            _check_target_path(self.destination, target)
             if work_root != target:
                 _publish_replacement(work_root, target)
             published = True
@@ -707,7 +711,7 @@ def _plan_source(source: str) -> str:
 def _existing_owned_kind(root: Path) -> ArtifactKind | None:
     if not os.path.lexists(root):
         return None
-    if root.is_symlink() or not root.is_dir():
+    if _is_directory_link(root) or not root.is_dir():
         return None
     marker = root / _MARKER_NAME
     try:
@@ -769,6 +773,8 @@ def _write_marker(
 
 
 def _publish_replacement(stage: Path, target: Path) -> None:
+    _check_target_path(str(target), target)
+    _check_target_path(str(stage), stage)
     backup = _sibling(target, "backup")
     target.rename(backup)
     try:
@@ -791,9 +797,41 @@ def _sibling(target: Path, label: str) -> Path:
 
 
 def _remove_created_tree(root: Path) -> None:
-    if root.is_symlink():
-        raise OSError(f"Refusing to remove artifact symlink: {root}")
+    if _is_directory_link(root):
+        raise OSError(f"Refusing to remove artifact filesystem link: {root}")
     shutil.rmtree(root)
+
+
+def _is_directory_link(root: Path) -> bool:
+    try:
+        info = root.lstat()
+    except FileNotFoundError:
+        return False
+    # Reparse points include junctions on Python versions without Path.is_junction.
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & 0x400
+    )
+
+
+def _artifact_target(destination: str) -> Path:
+    requested = Path(destination)
+    if _is_directory_link(requested):
+        raise OutputExistsError(
+            f"Artifact directory cannot be a filesystem link: {requested}"
+        )
+    target = requested.resolve()
+    if _is_directory_link(target):
+        raise OutputExistsError(
+            f"Artifact directory cannot be a filesystem link: {target}"
+        )
+    return target
+
+
+def _check_target_path(destination: str, target: Path) -> None:
+    if _artifact_target(destination) != target:
+        raise OutputExistsError(
+            f"Artifact directory changed location during encoding: {destination}"
+        )
 
 
 __all__ = [

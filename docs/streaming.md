@@ -175,6 +175,20 @@ flowmpeg hls input.mp4 -o my-existing-folder --overwrite
 That command returns an output-exists error if `my-existing-folder` is not a
 matching Flowmpeg-owned HLS package. Personal files remain untouched.
 
+The output directory itself cannot be a symbolic link or a Windows junction,
+even if its target contains a valid ownership marker. This prevents an alias
+such as `current-hls` from granting permission to replace a different folder.
+Pass the real package folder when creating a revised lesson:
+
+```console
+flowmpeg hls originals/lesson-v2.mp4 -o delivery/releases/lesson-hls --overwrite
+```
+
+Use that command only for a dedicated matching HLS folder. Parent folders can
+contain links, but their resolved location must stay the same throughout the
+job. Flowmpeg checks the requested location again before publishing. These
+checks do not lock folders against changes from another local process.
+
 ## Replace an owned package
 
 ```console
