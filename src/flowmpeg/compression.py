@@ -6,8 +6,9 @@ import math
 import os
 import tempfile
 import time
+import warnings
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -385,8 +386,22 @@ def _positive_int(name: str, value: int) -> None:
 @contextmanager
 def _workspace(target: Path, prefix: str) -> Iterator[Path]:
     try:
-        with tempfile.TemporaryDirectory(prefix=prefix, dir=target.parent) as directory:
-            yield Path(directory)
+        temporary = tempfile.TemporaryDirectory(prefix=prefix, dir=target.parent)
+        try:
+            yield Path(temporary.name)
+        except BaseException:
+            try:
+                temporary.cleanup()
+            except OSError:
+                with suppress(Warning):
+                    warnings.warn(
+                        "Could not remove media workspace; the original error is preserved",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
+            raise
+        else:
+            temporary.cleanup()
     except OSError as error:
         raise FlowmpegError("A media workspace file operation failed") from error
 

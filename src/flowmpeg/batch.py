@@ -7,6 +7,7 @@ import os
 import tempfile
 import threading
 import time
+import warnings
 from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -227,8 +228,18 @@ class BatchWorkspace:
         error: BaseException | None,
         traceback: object,
     ) -> None:
-        del error_type, error, traceback
-        self.cleanup()
+        del error_type, traceback
+        try:
+            self.cleanup()
+        except OSError:
+            if error is None:
+                raise
+            with suppress(Warning):
+                warnings.warn(
+                    "Could not remove batch workspace; the original error is preserved",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
 
     def _require_open(self) -> None:
         if self._closed:

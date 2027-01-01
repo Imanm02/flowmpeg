@@ -578,6 +578,20 @@ Workspace paths reject absolute values and parent traversal. Final batch
 outputs do not use this workspace automatically because deleting a completed
 deliverable would be surprising.
 
+If an editor or preview player still has an intermediate open, Windows can
+refuse to remove it. When an encode has already failed or been cancelled,
+Flowmpeg keeps that original exception and emits a `RuntimeWarning` about the
+cleanup failure. Warning filters that turn warnings into errors do not replace
+the original failure. Close the application holding the temporary file, then
+call `workspace.cleanup()` again. Save `workspace.root` before leaving the
+context if you need to inspect the files.
+
+A cleanup failure after an otherwise successful `BatchWorkspace` context
+still raises its filesystem error. Size-checked, HDR, and measured loudness
+workflows follow the same original-error rule; a cleanup failure without an
+earlier error raises `FlowmpegError`. A workflow may already have published
+its final output at that point. Check the destination before retrying.
+
 ## Shell loops for other commands
 
 The next patterns apply one non-batch Flowmpeg command to a folder. Every

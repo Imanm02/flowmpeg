@@ -3,12 +3,15 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import tempfile
+import warnings
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from flowmpeg import (
+    ExecutionError,
     FlowmpegError,
     GraphError,
     JobCancelledError,
@@ -18,7 +21,7 @@ from flowmpeg import (
     shrink_to_size,
 )
 from flowmpeg.cli import main
-from flowmpeg.compression import _publish
+from flowmpeg.compression import _publish, _workspace
 from flowmpeg.plan import Plan
 from flowmpeg.probe import MediaInfo, parse_probe_data, probe
 from flowmpeg.runner import RunResult
@@ -192,6 +195,81 @@ def test_workspace_storage_failure_has_a_typed_error(
             tmp_path / "in.mov", target, target_bytes=200_000, overwrite=True
         ).run()
     assert target.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("warning_as_error", [False, True])
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_cleanup_failure_preserves_workflow_encoding_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    warning_as_error: bool,
+    cancelled: bool,
+) -> None:
+    target = tmp_path / "out.mp4"
+    target.write_bytes(b"previous delivery")
+    monkeypatch.setattr("flowmpeg.compression.probe", lambda *a, **k: _info("2"))
+    temporary = tempfile.TemporaryDirectory(dir=tmp_path)
+    root = Path(temporary.name)
+    cleanup = temporary.cleanup
+    primary = (
+        JobCancelledError("Upload cancelled")
+        if cancelled
+        else ExecutionError(
+            "Upload failed", returncode=1, stderr="encoder failed", command=""
+        )
+    )
+
+    def deny_cleanup() -> None:
+        raise PermissionError("Temporary file is still open")
+
+    def run(self: Plan, **kwargs: object) -> RunResult:
+        (Path(str(kwargs["cwd"])) / "encode-pass-0.log").write_text("pass data")
+        raise primary
+
+    monkeypatch.setattr(Plan, "run", run)
+    monkeypatch.setattr(
+        "flowmpeg.compression.tempfile.TemporaryDirectory", lambda **kwargs: temporary
+    )
+    monkeypatch.setattr(temporary, "cleanup", deny_cleanup)
+    try:
+        with warnings.catch_warnings(record=True) as reported:
+            warnings.simplefilter("error" if warning_as_error else "always")
+            with pytest.raises(type(primary)) as caught:
+                shrink_to_size(
+                    tmp_path / "in.mov", target, target_bytes=200_000, overwrite=True
+                ).run()
+        assert caught.value is primary
+        if not warning_as_error:
+            assert len(reported) == 1
+            assert "Could not remove media workspace" in str(reported[0].message)
+        assert target.read_bytes() == b"previous delivery"
+        assert root.exists()
+    finally:
+        cleanup()
+
+
+def test_media_workspace_cleanup_failure_without_active_error_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    temporary = tempfile.TemporaryDirectory(dir=tmp_path)
+    cleanup = temporary.cleanup
+
+    def deny_cleanup() -> None:
+        raise PermissionError("Temporary file is still open")
+
+    monkeypatch.setattr(
+        "flowmpeg.compression.tempfile.TemporaryDirectory", lambda **kwargs: temporary
+    )
+    monkeypatch.setattr(temporary, "cleanup", deny_cleanup)
+    try:
+        with (
+            pytest.raises(FlowmpegError, match="workspace file operation") as caught,
+            _workspace(tmp_path / "out.mp4", "flowmpeg-test-"),
+        ):
+            pass
+        assert isinstance(caught.value.__cause__, PermissionError)
+    finally:
+        cleanup()
 
 
 @pytest.mark.parametrize("timeout", [0, -1, True, 10**1000])

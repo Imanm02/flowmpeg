@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import warnings
 from pathlib import Path, PureWindowsPath
 from typing import cast
 
@@ -214,6 +215,62 @@ def test_workspace_cleans_after_an_error(tmp_path: Path) -> None:
 
     assert root is not None
     assert not root.exists()
+
+
+@pytest.mark.parametrize("warning_as_error", [False, True])
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_workspace_cleanup_failure_preserves_active_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    warning_as_error: bool,
+    cancelled: bool,
+) -> None:
+    primary = (
+        JobCancelledError("Review export cancelled")
+        if cancelled
+        else ExecutionError(
+            "Review export failed", returncode=1, stderr="encoder failed", command=""
+        )
+    )
+    workspace = BatchWorkspace(tmp_path)
+    root = workspace.root
+
+    def deny_cleanup() -> None:
+        raise PermissionError("Temporary file is still open")
+
+    try:
+        with monkeypatch.context() as patcher:
+            patcher.setattr(workspace._temporary, "cleanup", deny_cleanup)
+            with warnings.catch_warnings(record=True) as reported:
+                warnings.simplefilter("error" if warning_as_error else "always")
+                with pytest.raises(type(primary)) as caught, workspace:
+                    workspace.allocate("stage/partial.mp4").write_bytes(b"partial")
+                    raise primary
+            assert caught.value is primary
+            if not warning_as_error:
+                assert len(reported) == 1
+                assert "Could not remove batch workspace" in str(reported[0].message)
+            assert root.exists()
+    finally:
+        workspace.cleanup()
+    assert not root.exists()
+
+
+def test_workspace_cleanup_failure_without_active_error_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace = BatchWorkspace(tmp_path)
+
+    def deny_cleanup() -> None:
+        raise PermissionError("Temporary file is still open")
+
+    try:
+        with monkeypatch.context() as patcher:
+            patcher.setattr(workspace._temporary, "cleanup", deny_cleanup)
+            with pytest.raises(PermissionError, match="still open"), workspace:
+                workspace.allocate("stage/partial.mp4").write_bytes(b"partial")
+    finally:
+        workspace.cleanup()
 
 
 @pytest.mark.parametrize("value", ["../outside.mp4", "folder/../../outside.mp4"])
