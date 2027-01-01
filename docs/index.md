@@ -42,6 +42,7 @@ flowmpeg examples --search subtitle
 | Run local synthetic media jobs | [Demo lab](demo-lab.md) | Composition, delivery, audio, and sequence outputs |
 | Check current and planned work | [Roadmap](../ROADMAP.md) | Verified bugs, release gates, current limits |
 | See source-backed project counts | [Project statistics](project-stats.md) | Commands, examples, tests, task distribution |
+| Understand the library's scope | [Peer project review](project-comparison.md) | Similar libraries, implementation choices, quality targets |
 | Compare stream and encoding behavior | [Visual guide](visual-guide.md) | Matrices and data-flow diagrams |
 | Find cut points from measured media | [Analysis guide](analysis.md) | Silence intervals, JSON reports, timelines |
 | Create streaming media packages | [HLS and DASH](streaming.md) | Manifests, segments, owned replacement rules |

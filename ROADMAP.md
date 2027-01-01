@@ -629,6 +629,67 @@ in the local full suite. All follow-up checkboxes are closed at this snapshot.
 The documented current limits still apply. These are development changes on
 `main`; published alpha assets are unchanged.
 
+## Peer project and boundary review
+
+Three reviewers checked media delivery, temporary/process cleanup, and local
+UI behavior. Each bug below had a concrete reproduction before its fix. The
+[peer project review](docs/project-comparison.md) compares the public entry
+points and implementation boundaries of ffmpeg-python, python-ffmpeg,
+ffmpeg-progress-yield, and PyAV. It does not claim measured performance parity
+or identical feature coverage.
+
+### Confirmed fixes
+
+- [x] Recheck direct runner cancellation and deadlines when a process exits
+  before the polling loop starts, including a late cleanup or wait boundary.
+- [x] Preserve the active encoding or cancellation exception when temporary
+  workspace cleanup fails. Report cleanup failure separately, and still fail
+  when cleanup is the only error.
+- [x] Reject symbolic-link and Windows junction artifact roots before resolving
+  them. Recheck the requested location before publication, and refuse recursive
+  cleanup through a linked root.
+- [x] Normalize odd stored dimensions for ordinary HLS and DASH packages,
+  retaining display aspect through sample aspect metadata within codec limits.
+- [x] Ignore old job-history responses after clear, cancel, or accepted-job
+  updates. Keep newer jobs visible and prevent completed status regression.
+- [x] Keep delayed submission field errors attached to their unchanged form,
+  without applying them to a different command or revised values.
+- [ ] Keep run shortcuts from submitting behind an open local path picker.
+
+### Documentation changes
+
+- [x] Add a generated Python public-export index with source links and tests
+  for complete export coverage, deterministic generation, and no media process
+  execution during generation.
+- [x] Put a short inspect-first size-reduction example near the top of the
+  README. Explain output protection and the distinction between building and
+  running a Python plan.
+- [x] Record the peer comparison with primary links, explicit scope limits,
+  and acceptance checks for the next quality targets.
+
+Examples cover [short worker deadlines](docs/errors.md#keep-a-workers-deadline-even-for-a-short-job),
+[workspace cleanup](docs/batch-jobs.md#keep-temporary-intermediates-separate),
+[real streaming destinations](docs/streaming.md#how-directory-ownership-works),
+[odd-sized screen captures](docs/streaming.md#package-an-odd-sized-screen-capture),
+and [clearing review history](docs/ui-recipes.md#clear-old-review-jobs-while-a-new-encode-runs).
+
+### Useful next work
+
+- [ ] Extend the symbol index into a parameter-level Python reference. Check
+  signatures and defaults against source without platform-dependent reprs,
+  and document return types and execution controls alongside task examples.
+- [ ] Design an async execution API with owned process-tree cancellation,
+  bounded progress, shared deadlines, and staged-output rules. Cancelling an
+  await must not leave an encoder running in a background thread.
+- [ ] Add repeatable opt-in local resource measurements using generated media.
+  Record tool versions, output bytes, elapsed time, and supported peak-memory
+  data. Separate setup cost from encoding, without another hosted service or
+  paid runner.
+
+These are development changes on `main`, not a replacement of published alpha
+assets. FFmpeg and FFprobe remain executable dependencies. No paid service,
+CI job group, artifact upload, or device-security setting is added here.
+
 ## Release gates
 
 - Every behavior change needs a focused regression test.
